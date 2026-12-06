@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "mkdir -p dist && cp backend/app/web/index.html dist/index.html && printf 'window.ROADGUARD_API_BASE = \"%s\";\\n' \"${API_BASE_URL:-}\" > dist/config.js",
+  "buildCommand": "node -e \"const fs=require('fs'); fs.mkdirSync('dist',{recursive:true}); fs.copyFileSync('backend/app/web/index.html','dist/index.html'); fs.writeFileSync('dist/config.js','window.ROADGUARD_API_BASE = ' + JSON.stringify(process.env.API_BASE_URL || '') + ';\\n');\"",
   "outputDirectory": "dist"
 }
