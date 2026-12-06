@@ -1,0 +1,106 @@
+[
+  {
+    "id": "RPT-CC5B5902AB",
+    "user_id": "web-user-001",
+    "user_name": "Road Inspector",
+    "user_email": "inspector@roadguard.ai",
+    "damage_type": "Pothole",
+    "confidence": 0.8091,
+    "severity": "High",
+    "severity_score": 1.0,
+    "latitude": 17.50306997669597,
+    "longitude": 78.2849554520542,
+    "address": "",
+    "image_url": "http://localhost:8000/uploads/20261128_143153_ba5450a3_{3F44DE1A-E816-4A59-A32D-66D8EC926ADA}.png",
+    "status": "Repaired",
+    "detection_source": "image_upload",
+    "detections": [
+      {
+        "class_id": 5,
+        "raw_class_name": "pothole",
+        "damage_type": "Pothole",
+        "confidence": 0.8091,
+        "bbox_xyxy": [
+          511.84,
+          440.74,
+          1343.71,
+          854.63
+        ],
+        "normalized_xyxy": [
+          0.2666,
+          0.4081,
+          0.6998,
+          0.7913
+        ],
+        "area_ratio": 0.16604,
+        "severity": "High",
+        "severity_score": 0.9714
+      }
+    ],
+    "notes": "",
+    "created_at": "2026-11-28T14:31:53.862013+00:00",
+    "updated_at": "2026-11-28T15:45:16.389047+00:00"
+  },
+  {
+    "id": "RPT-227EB77C5C",
+    "user_id": "web-user-001",
+    "user_name": "Road Inspector",
+    "user_email": "inspector@roadguard.ai",
+    "damage_type": "Pothole",
+    "confidence": 0.5762,
+    "severity": "Medium",
+    "severity_score": 0.6432,
+    "latitude": 17.503196669296837,
+    "longitude": 78.28501481524984,
+    "address": "",
+    "image_url": "http://localhost:8000/uploads/20261128_143417_eb2b9fbd_{8DD3352E-4D56-4A0A-B635-8B161D6849D6}.png",
+    "status": "Repaired",
+    "detection_source": "image_upload",
+    "detections": [
+      {
+        "class_id": 5,
+        "raw_class_name": "pothole",
+        "damage_type": "Pothole",
+        "confidence": 0.5762,
+        "bbox_xyxy": [
+          702.16,
+          469.28,
+          1018.54,
+          609.29
+        ],
+        "normalized_xyxy": [
+          0.3657,
+          0.4345,
+          0.5305,
+          0.5642
+        ],
+        "area_ratio": 0.02136,
+        "severity": "Medium",
+        "severity_score": 0.6432
+      }
+    ],
+    "notes": "",
+    "created_at": "2026-11-28T14:34:17.360593+00:00",
+    "updated_at": "2026-11-28T15:45:01.811890+00:00"
+  },
+  {
+    "id": "RPT-BF439EC6DB",
+    "user_id": "web-user-001",
+    "user_name": "kiran",
+    "user_email": "",
+    "damage_type": "Cracked / Broken Road",
+    "confidence": 1.0,
+    "severity": "Medium",
+    "severity_score": 0.55,
+    "latitude": 17.503220349465128,
+    "longitude": 78.28491110453557,
+    "address": "ccamp kurnool",
+    "image_url": "http://localhost:8000/uploads/20261128_152946_2a29a93f_{09C6C1CC-8CF6-4B5E-B311-BA67F4A165EF}.png",
+    "status": "In Progress",
+    "detection_source": "customer_feedback",
+    "detections": [],
+    "notes": "road is not good",
+    "created_at": "2026-11-28T15:29:46.922085+00:00",
+    "updated_at": "2026-11-28T15:44:58.078706+00:00"
+  }
+]

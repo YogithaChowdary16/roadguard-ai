@@ -1,0 +1,36 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.env
+backend/.env
+
+# Ultralytics / training artifacts (keep backend/models/*.pt)
+backend/.yolo_config/
+backend/runs/
+backend/datasets/
+runs/
+
+# Local runtime uploads/data
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+
+# Flutter / Android build artifacts
+flutter_app/.dart_tool/
+flutter_app/.flutter-plugins
+flutter_app/.flutter-plugins-dependencies
+flutter_app/build/
+flutter_app/android/.gradle/
+flutter_app/android/local.properties
+flutter_app/android/app/google-services.json
+
+# Vercel build output
+dist/
+.vercel/
+
+# OS / IDE
+.DS_Store
+Thumbs.db

@@ -1,0 +1,14 @@
+# Road Damage Detection YOLO11 Dataset Configuration (RDD2022 / Custom)
+# Update `path` to your dataset root directory before running train_road_damage.py.
+
+path: ../datasets/road_damage
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: longitudinal_crack   # D00
+  1: transverse_crack     # D10
+  2: alligator_crack      # D20
+  3: pothole              # D40
+  4: damaged_surface      # Surface erosion / rutting / repair patch

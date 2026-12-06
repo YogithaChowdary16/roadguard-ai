@@ -1,0 +1,18 @@
+[
+  {
+    "id": "FBK-31B5F92F03",
+    "user_id": "web-user-001",
+    "user_name": "kiran",
+    "user_phone": "5565656556",
+    "user_email": "",
+    "place_name": "ccamp kurnool",
+    "road_condition": "Cracked / Broken Road",
+    "severity": "Medium",
+    "comments": "road is not good",
+    "latitude": 17.503220349465128,
+    "longitude": 78.28491110453557,
+    "image_url": "http://localhost:8000/uploads/20261128_152946_2a29a93f_{09C6C1CC-8CF6-4B5E-B311-BA67F4A165EF}.png",
+    "linked_report_id": "RPT-BF439EC6DB",
+    "created_at": "2026-11-28T15:29:46.919695+00:00"
+  }
+]

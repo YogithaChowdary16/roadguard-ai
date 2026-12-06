@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadGuard AI — Road Damage Detection & Reporting</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --dark-blue: #0A192F;
+      --navy: #102A43;
+      --mid-blue: #1E3A5F;
+      --light-blue: #38BDF8;
+      --accent-blue: #0EA5E9;
+      --soft-sky: #E0F2FE;
+      --white: #FFFFFF;
+      --off-white: #F8FAFC;
+      --slate: #475569;
+      --border: #E2E8F0;
+      --high: #EF4444;
+      --medium: #F59E0B;
+      --low: #0284C7;
+      --repaired: #10B981;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--off-white); color: var(--dark-blue); }
+    .topbar {
+      background: linear-gradient(135deg, var(--dark-blue), var(--mid-blue));
+      color: var(--white);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 18px rgba(10, 25, 47, 0.2);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
+    .brand-badge {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      display: grid; place-items: center; color: var(--light-blue); font-size: 18px;
+    }
+    .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav button {
+      background: rgba(255,255,255,0.08); color: var(--white); border: 1px solid rgba(255,255,255,0.14);
+      padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .nav button.active { background: var(--light-blue); color: var(--dark-blue); border-color: var(--light-blue); font-weight: 700; }
+    .container { max-width: 1120px; margin: 22px auto; padding: 0 16px 40px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+    .hero {
+      background: linear-gradient(135deg, var(--dark-blue), var(--navy), #0C4A6E);
+      color: var(--white); padding: 28px; border-radius: 20px;
+      box-shadow: 0 12px 28px rgba(10, 25, 47, 0.22);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 18px;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 26px; }
+    .hero p { margin: 0; color: var(--soft-sky); font-size: 14px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+      border-radius: 999px; font-size: 12px; font-weight: 700;
+    }
+    .pill-ok { background: rgba(16, 185, 129, 0.2); color: #A7F3D0; border: 1px solid #10B981; }
+    .pill-warn { background: rgba(245, 158, 11, 0.2); color: #FDE68A; border: 1px solid #F59E0B; }
+    .btn {
+      border: none; border-radius: 12px; padding: 12px 18px; font-weight: 700;
+      cursor: pointer; font-size: 14px; transition: transform .1s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--light-blue); color: var(--dark-blue); }
+    .btn-dark { background: var(--dark-blue); color: var(--white); }
+    .btn-danger { background: var(--high); color: var(--white); }
+    .btn-warn { background: var(--medium); color: var(--dark-blue); }
+    .btn-outline { background: var(--white); color: var(--dark-blue); border: 1.5px solid var(--dark-blue); }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-top: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 18px; }
+    .card {
+      background: var(--white); border-radius: 16px; padding: 18px;
+      border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(10, 25, 47, 0.05);
+    }
+    .stat-num { font-size: 28px; font-weight: 800; color: var(--dark-blue); margin: 8px 0 2px; }
+    .stat-label { font-size: 13px; color: var(--slate); font-weight: 600; }
+    .action-card { cursor: pointer; transition: border-color .15s, transform .15s; }
+    .action-card:hover { border-color: var(--light-blue); transform: translateY(-2px); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .sev-High { background: rgba(239,68,68,.12); color: var(--high); border: 1px solid rgba(239,68,68,.4); }
+    .sev-Medium { background: rgba(245,158,11,.12); color: var(--medium); border: 1px solid rgba(245,158,11,.4); }
+    .sev-Low { background: rgba(2,132,199,.12); color: var(--low); border: 1px solid rgba(2,132,199,.4); }
+    .st-Pending { background: rgba(245,158,11,.12); color: var(--medium); }
+    .st-In\ Progress { background: rgba(14,165,233,.12); color: var(--accent-blue); }
+    .st-Repaired { background: rgba(16,185,129,.12); color: var(--repaired); }
+    .video-wrap {
+      position: relative; background: var(--dark-blue); border-radius: 16px; overflow: hidden;
+      min-height: 340px; display: grid; place-items: center;
+    }
+    video, canvas.overlay { width: 100%; max-height: 440px; object-fit: cover; display: block; }
+    canvas.overlay { position: absolute; inset: 0; pointer-events: none; height: 100%; }
+    input, select, textarea {
+      width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #CBD5E1;
+      font-size: 14px; margin-top: 6px; margin-bottom: 14px; font-family: inherit;
+    }
+    .alert { padding: 12px 14px; border-radius: 12px; margin: 12px 0; font-size: 13.5px; font-weight: 600; }
+    .alert-info { background: var(--soft-sky); color: var(--dark-blue); border: 1px solid var(--light-blue); }
+    .alert-err { background: #FEF2F2; color: var(--high); border: 1px solid rgba(239,68,68,.4); }
+    #map { height: 430px; border-radius: 16px; border: 1px solid var(--border); }
+    .map-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--slate); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--off-white); border: 1px solid var(--border); }
+    .legend-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,.2); }
+    .color-pin {
+      width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+      border: 2.5px solid #ffffff; box-shadow: 0 3px 8px rgba(10, 25, 47, 0.35);
+      display: grid; place-items: center;
+    }
+    .color-pin::after {
+      content: ''; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.92);
+    }
+    .report-img { width: 100%; height: 170px; object-fit: cover; border-radius: 12px; background: var(--soft-sky); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🛣️</div>
+      <div>RoadGuard AI</div>
+    </div>
+    <nav class="nav" id="mainNav">
+      <button onclick="showScreen('home')" id="nav-home" class="active">Dashboard</button>
+      <button onclick="showScreen('live')" id="nav-live">Live Detection</button>
+      <button onclick="showScreen('upload')" id="nav-upload">Image Upload</button>
+      <button onclick="showScreen('map')" id="nav-map">GPS Map</button>
+      <button onclick="showScreen('feedback')" id="nav-feedback">Feedback</button>
+      <button onclick="showScreen('reports')" id="nav-reports">My Reports</button>
+      <button onclick="showScreen('admin')" id="nav-admin">Admin</button>
+      <button onclick="showScreen('auth')" id="nav-auth">Login / Sign Up</button>
+      <button onclick="signOutAccount()" id="nav-logout" style="display:none; background:rgba(239,68,68,0.2); border-color:rgba(239,68,68,0.5);">Logout</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- HOME DASHBOARD -->
+    <section id="screen-home" class="screen active">
+      <div class="hero">
+        <div>
+          <h1 id="welcomeHeading">Welcome to RoadGuard AI</h1>
+          <p id="welcomeSub">Real-Time YOLO11 Road Damage Detection, Automatic GPS Tagging &amp; Maintenance Reporting</p>
+          <div style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="showScreen('live')">Start Live Detection</button>
+            <button class="btn btn-outline" style="background: transparent; color: #fff; border-color: var(--light-blue);" onclick="showScreen('upload')">Upload Road Image</button>
+            <button class="btn btn-outline" id="heroAuthBtn" style="background: rgba(255,255,255,0.1); color: #fff; border-color: rgba(255,255,255,0.35);" onclick="handleHeroAuthClick()">Login / Sign Up</button>
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <div id="modelStatusPill" class="pill pill-warn">Checking YOLO11...</div>
+          <div style="font-size: 12px; color: var(--soft-sky); margin-top: 8px;" id="storageModeText"></div>
+        </div>
+      </div>
+
+      <div id="modelNotice"></div>
+
+      <div class="grid-4">
+        <div class="card"><div class="stat-label">Total Damages</div><div class="stat-num" id="stat-total">0</div></div>
+        <div class="card"><div class="stat-label">Pending Reports</div><div class="stat-num" id="stat-pending" style="color: var(--medium)">0</div></div>
+        <div class="card"><div class="stat-label">In Progress</div><div class="stat-num" id="stat-progress" style="color: var(--accent-blue)">0</div></div>
+        <div class="card"><div class="stat-label">Repaired Roads</div><div class="stat-num" id="stat-repaired" style="color: var(--repaired)">0</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card action-card" onclick="showScreen('live')">
+          <h3>📹 Live Camera Detection</h3>
+          <p style="color: var(--slate); font-size: 14px;">Stream mobile or laptop camera frames to YOLO11, render bounding boxes, classify severity, and auto-report with GPS.</p>
+        </div>
+        <div class="card action-card" onclick="showScreen('upload')">
+          <h3>🖼️ Image-Based Detection</h3>
+          <p style="color: var(--slate); font-size: 14px;">Upload a road photograph to detect potholes and cracks with confidence scores and annotated output.</p>
+        </div>
+        <div class="card action-card" onclick="showScreen('map')">
+          <h3>🗺️ GPS Damage Map</h3>
+          <p style="color: var(--slate); font-size: 14px;">Inspect every reported damage pin, severity level, and current repair status on an interactive map.</p>
+        </div>
+        <div class="card action-card" onclick="showScreen('admin')">
+          <h3>🛠️ Admin Dashboard</h3>
+          <p style="color: var(--slate); font-size: 14px;">Review road authority totals and transition report statuses between Pending, In Progress, and Repaired.</p>
+        </div>
+        <div class="card action-card" onclick="showScreen('feedback')">
+          <h3>💬 Customer Road Feedback</h3>
+          <p style="color: var(--slate); font-size: 14px;">Report a poor road at a specific place, capture or upload a photo, and alert authorities.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUTH SCREEN -->
+    <section id="screen-auth" class="screen">
+      <div class="card" style="max-width: 500px; margin: 0 auto;">
+        <div id="authProfileCard" style="display:none;">
+          <h2 style="margin-top:0;">Logged In Profile</h2>
+          <div class="alert alert-info" id="authProfileSummary"></div>
+          <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+            <button class="btn btn-dark" onclick="showScreen('home')">Go to Dashboard</button>
+            <button class="btn btn-danger" onclick="signOutAccount()">Logout</button>
+          </div>
+        </div>
+
+        <div id="authFormsWrap">
+          <div style="display:flex; gap:8px; margin-bottom:16px;">
+            <button type="button" id="tabSignIn" class="btn btn-dark" style="flex:1;" onclick="switchAuthTab('login')">Login</button>
+            <button type="button" id="tabRegister" class="btn btn-outline" style="flex:1;" onclick="switchAuthTab('register')">Sign Up</button>
+          </div>
+
+          <form id="loginForm" onsubmit="event.preventDefault(); loginAccount();">
+            <h2 style="margin-top:0;">Road Authority &amp; User Login</h2>
+            <p style="color: var(--slate); font-size: 13.5px;">Login with your name, email, or phone number and password. New user? Click <b>Sign Up</b> above first.</p>
+            <label for="loginIdentifier">Name, Email, or Phone</label>
+            <input id="loginIdentifier" name="identifier" autocomplete="username" placeholder="e.g. Hari or hari@example.com" />
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" />
+            <button type="submit" class="btn btn-dark" style="width:100%;">Login</button>
+          </form>
+
+          <form id="registerForm" style="display:none;" onsubmit="event.preventDefault(); registerAccount();">
+            <h2 style="margin-top:0;">Sign Up — Customer / Road Authority</h2>
+            <p style="color: var(--slate); font-size: 13.5px;">Create a Customer (Citizen) or Road Authority account with a password.</p>
+            <label for="regRole">Account Type</label>
+            <select id="regRole" name="role" onchange="toggleDeptField()">
+              <option value="user">Citizen / Customer (Normal Person)</option>
+              <option value="admin">Road Authority / Inspector (Admin)</option>
+            </select>
+            <label for="regName">Full Name</label>
+            <input id="regName" name="name" autocomplete="name" placeholder="e.g. Ravi Kumar" />
+            <label for="regPhone">Phone Number</label>
+            <input id="regPhone" name="phone" type="tel" autocomplete="tel" placeholder="e.g. 9876543210" />
+            <label for="regEmail">Email</label>
+            <input id="regEmail" name="email" type="email" autocomplete="email" placeholder="ravi@example.com" />
+            <div id="regDeptWrap" style="display:none;">
+              <label for="regDepartment">Department / Division</label>
+              <input id="regDepartment" name="department" placeholder="e.g. Roads &amp; Buildings Dept / GHMC" />
+            </div>
+            <label for="regPassword">Password (min 4 characters)</label>
+            <input id="regPassword" name="password" type="password" autocomplete="new-password" placeholder="Create a password" />
+            <button type="submit" class="btn btn-dark" style="width:100%;">Sign Up</button>
+          </form>
+          <div id="authMsg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE DETECTION -->
+    <section id="screen-live" class="screen">
+      <div class="grid-2">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h2 style="margin:0;">Live Road Scanner</h2>
+            <span id="gpsPill" class="badge st-In Progress">GPS: waiting</span>
+          </div>
+          <div class="video-wrap">
+            <video id="liveVideo" autoplay playsinline muted></video>
+            <canvas id="liveOverlay" class="overlay"></canvas>
+          </div>
+          <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; align-items:center;">
+            <select id="cameraSelect" name="cameraSelect" aria-label="Select camera" onchange="onCameraSelectChange()" style="width:auto; min-width:190px; margin:0; padding:10px 12px;">
+              <option value="facing:environment">Back Camera (Rear)</option>
+              <option value="facing:user">Front Camera</option>
+            </select>
+            <button class="btn btn-dark" onclick="startLiveCamera()">Start Camera</button>
+            <button class="btn btn-outline" onclick="switchLiveCamera()">Switch Camera</button>
+            <button class="btn btn-outline" id="torchBtn" onclick="toggleLiveTorch()">🔦 Torch Off</button>
+            <button class="btn btn-danger" onclick="stopLiveCamera()">Stop Camera</button>
+            <label for="liveAutoReport" style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:13px; font-weight:600;">
+              <input type="checkbox" id="liveAutoReport" name="liveAutoReport" checked style="width:auto; margin:0;" /> Auto-Report with GPS
+            </label>
+          </div>
+          <div id="liveAlert"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Live Telemetry</h3>
+          <div id="liveTelemetry" style="color: var(--slate); font-size: 14px;">Press <b>Start Camera</b> to begin real-time YOLO11 scanning.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMAGE UPLOAD -->
+    <section id="screen-upload" class="screen">
+      <div class="grid-2">
+        <div class="card">
+          <h2 style="margin-top:0;">Image-Based Detection</h2>
+          <label for="uploadFile">Select Road Image</label>
+          <input type="file" id="uploadFile" name="uploadFile" accept="image/*" />
+          <label for="confSlider">Confidence Threshold: <span id="confLabel">35%</span></label>
+          <input type="range" id="confSlider" name="confSlider" min="0.15" max="0.85" step="0.05" value="0.35" oninput="document.getElementById('confLabel').textContent = Math.round(this.value*100)+'%'" />
+          <label for="uploadAutoReport" style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px;">
+            <input type="checkbox" id="uploadAutoReport" name="uploadAutoReport" checked style="width:auto; margin:0;" /> Capture GPS &amp; Auto-Generate Report
+          </label>
+          <button class="btn btn-dark" style="width:100%; margin-top:10px;" onclick="analyzeUploadedImage()">Detect Road Damage</button>
+          <div id="uploadAlert"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Detection Results</h3>
+          <div id="uploadResults" style="color: var(--slate); font-size: 14px;">Upload an image to view bounding boxes, damage types, confidence %, and severity.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAP SCREEN -->
+    <section id="screen-map" class="screen">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;">GPS Damage Locations</h2>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <select id="mapStatusFilter" name="mapStatusFilter" aria-label="Filter map pins by status" onchange="loadMapReports()" style="width:auto; min-width:150px; margin:0; padding:10px 12px;">
+              <option value="">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Repaired">Repaired</option>
+            </select>
+            <button class="btn btn-outline" onclick="loadMapReports()">Refresh Pins</button>
+          </div>
+        </div>
+        <div class="map-legend">
+          <span class="legend-item"><span class="legend-dot" style="background:#EF4444;"></span> High Severity</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span> Medium Severity</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#0284C7;"></span> Low Severity</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#10B981;"></span> Repaired</span>
+          <span id="mapPinCount" style="margin-left:auto; color:var(--dark-blue);">0 pin(s)</span>
+        </div>
+        <div id="map"></div>
+      </div>
+    </section>
+
+    <!-- MY REPORTS -->
+    <section id="screen-reports" class="screen">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0;">My Submitted Reports</h2>
+        <button class="btn btn-outline" onclick="loadMyReports()">Refresh</button>
+      </div>
+      <div id="myReportsGrid" class="grid-2"></div>
+    </section>
+
+    <!-- ADMIN DASHBOARD -->
+    <section id="screen-admin" class="screen">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0;">Admin Maintenance Dashboard</h2>
+        <button class="btn btn-outline" onclick="loadAdminReports()">Refresh</button>
+      </div>
+      <div id="adminReportsGrid" class="grid-2"></div>
+    </section>
+
+    <!-- CUSTOMER FEEDBACK -->
+    <section id="screen-feedback" class="screen">
+      <div class="grid-2">
+        <div class="card">
+          <h2 style="margin-top:0;">Customer Road Feedback</h2>
+          <p style="color: var(--slate); font-size: 13.5px;">Report if a road is not good at a specific place, enter your details, capture or upload a photo, and pin it with GPS.</p>
+          <label for="fbUserName">Your Name</label>
+          <input id="fbUserName" name="fbUserName" placeholder="e.g. Sai Kiran" />
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label for="fbPhone">Phone Number</label>
+              <input id="fbPhone" name="fbPhone" type="tel" placeholder="e.g. 9876543210" />
+            </div>
+            <div>
+              <label for="fbUserEmail">Email (Optional)</label>
+              <input id="fbUserEmail" name="fbUserEmail" type="email" placeholder="sai@example.com" />
+            </div>
+          </div>
+          <label for="fbPlace">Place / Street / Landmark</label>
+          <input id="fbPlace" name="fbPlace" placeholder="e.g. Kukatpally Main Road near Metro Pillar 14" />
+          <label for="fbCondition">Road Condition</label>
+          <select id="fbCondition" name="fbCondition">
+            <option value="Road Not Good / Rough Surface">Road Not Good / Rough Surface</option>
+            <option value="Deep Potholes">Deep Potholes</option>
+            <option value="Cracked / Broken Road">Cracked / Broken Road</option>
+            <option value="Waterlogged / Muddy Road">Waterlogged / Muddy Road</option>
+            <option value="Unsafe / Poor Road Edge">Unsafe / Poor Road Edge</option>
+          </select>
+          <label for="fbSeverity">Severity</label>
+          <select id="fbSeverity" name="fbSeverity">
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+          <label for="fbComments">Feedback Details</label>
+          <textarea id="fbComments" name="fbComments" rows="3" placeholder="Describe the road condition in this place (e.g. Road is not good here, heavy potholes)..."></textarea>
+
+          <label for="fbFile">Capture Picture or Upload Road Photo</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; margin-bottom:10px;">
+            <button type="button" class="btn btn-outline" onclick="startFeedbackCamera()">📷 Capture Pic (Camera)</button>
+            <button type="button" class="btn btn-outline" onclick="clearFeedbackPhoto()">Clear Photo</button>
+          </div>
+          <div id="fbCamBox" style="display:none; margin-bottom:12px;">
+            <div class="video-wrap" style="min-height:220px;">
+              <video id="fbVideo" autoplay playsinline muted style="max-height:260px;"></video>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" onclick="captureFeedbackPhoto()">📸 Take Photo</button>
+              <button type="button" class="btn btn-danger" onclick="stopFeedbackCamera()">Close Camera</button>
+            </div>
+          </div>
+          <input type="file" id="fbFile" name="fbFile" accept="image/*" capture="environment" onchange="onFeedbackFileSelected()" />
+          <img id="fbPreview" style="display:none; width:100%; max-height:220px; object-fit:cover; border-radius:12px; margin-bottom:12px; border:1px solid var(--border);" alt="Road feedback preview" />
+
+          <label for="fbAddToMap" style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px;">
+            <input type="checkbox" id="fbAddToMap" name="fbAddToMap" checked style="width:auto; margin:0;" /> Also pin on GPS Damage Map &amp; Admin Queue
+          </label>
+          <button type="button" class="btn btn-dark" style="width:100%; margin-top:8px;" onclick="submitFeedback()">Submit Road Feedback</button>
+          <div id="fbAlert"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="margin:0;">Submitted Customer Feedback</h3>
+            <button type="button" class="btn btn-outline" onclick="loadFeedback()">Refresh</button>
+          </div>
+          <div id="feedbackList" style="display:flex; flex-direction:column; gap:12px;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/config.js"></script>
+  <script>
+    (function initApiOverrideFromQuery() {
+      try {
+        const qp = new URLSearchParams(window.location.search);
+        const apiParam = qp.get('api');
+        if (apiParam !== null) {
+          const clean = apiParam.trim().replace(/\/+$/, '');
+          if (clean) localStorage.setItem('roadguard_api_base', clean);
+          else localStorage.removeItem('roadguard_api_base');
+        }
+      } catch (_) {}
+    })();
+
+    function getApiBase() {
+      const saved = (localStorage.getItem('roadguard_api_base') || '').trim();
+      const configured = (typeof window.ROADGUARD_API_BASE === 'string' ? window.ROADGUARD_API_BASE : '').trim();
+      return (saved || configured).replace(/\/+$/, '');
+    }
+
+    function apiUrl(path) {
+      const base = getApiBase();
+      if (!base) return path;
+      return base + (path.startsWith('/') ? path : '/' + path);
+    }
+
+    function saveCustomApiBase() {
+      const input = document.getElementById('customApiBaseInput');
+      if (!input) return;
+      const val = input.value.trim().replace(/\/+$/, '');
+      if (val) localStorage.setItem('roadguard_api_base', val);
+      else localStorage.removeItem('roadguard_api_base');
+      loadOverview();
+    }
+
+    const state = {
+      user: JSON.parse(localStorage.getItem('roadguard_user') || 'null'),
+      stream: null,
+      liveTimer: null,
+      busy: false,
+      torchOn: false,
+      cameraDevices: [],
+      fbStream: null,
+      fbCapturedBlob: null,
+      gps: { lat: 17.385044, lon: 78.486671, real: false },
+      map: null,
+      markerLayer: null
+    };
+
+    function showScreen(name) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById('screen-' + name).classList.add('active');
+      const btn = document.getElementById('nav-' + name);
+      if (btn) btn.classList.add('active');
+      if (name === 'home') loadOverview();
+      if (name === 'auth') renderAuthView();
+      if (name === 'live') refreshCameraDevices();
+      if (name === 'map') { initMap(); loadMapReports(); }
+      if (name === 'feedback') { prefillFeedbackCustomer(); loadFeedback(); }
+      if (name === 'reports') loadMyReports();
+      if (name === 'admin') loadAdminReports();
+    }
+
+    function getActiveUser() {
+      return state.user || {
+        uid: 'web-user-001',
+        name: 'Guest Reporter',
+        email: '',
+        role: 'user',
+        department: ''
+      };
+    }
+
+    function handleHeroAuthClick() {
+      if (state.user) {
+        signOutAccount();
+      } else {
+        showScreen('auth');
+      }
+    }
+
+    function updateIdentityUi() {
+      const navAuth = document.getElementById('nav-auth');
+      const navLogout = document.getElementById('nav-logout');
+      const heading = document.getElementById('welcomeHeading');
+      const sub = document.getElementById('welcomeSub');
+      const heroBtn = document.getElementById('heroAuthBtn');
+
+      if (state.user) {
+        const roleLabel = state.user.role === 'admin' ? 'Road Authority Admin' : 'Citizen / Field Reporter';
+        const deptText = state.user.department ? ` • ${state.user.department}` : '';
+        heading.textContent = `Hello, ${state.user.name}`;
+        if (sub) sub.textContent = `${roleLabel}${deptText} — Real-Time YOLO11 Road Damage Detection & Maintenance`;
+        if (navAuth) navAuth.textContent = state.user.name;
+        if (navLogout) navLogout.style.display = 'inline-block';
+        if (heroBtn) heroBtn.textContent = 'Logout';
+      } else {
+        heading.textContent = 'Welcome to RoadGuard AI';
+        if (sub) sub.textContent = 'Real-Time YOLO11 Road Damage Detection, Automatic GPS Tagging & Maintenance Reporting';
+        if (navAuth) navAuth.textContent = 'Login / Sign Up';
+        if (navLogout) navLogout.style.display = 'none';
+        if (heroBtn) heroBtn.textContent = 'Login / Sign Up';
+      }
+    }
+
+    async function loadOverview() {
+      updateIdentityUi();
+      try {
+        const [health, stats] = await Promise.all([
+          fetch(apiUrl('/health')).then(r => r.json()),
+          fetch(apiUrl('/api/v1/reports/stats')).then(r => r.json())
+        ]);
+        const pill = document.getElementById('modelStatusPill');
+        const notice = document.getElementById('modelNotice');
+        if (health.model.model_loaded) {
+          pill.className = 'pill pill-ok';
+          pill.textContent = 'YOLO11 Model Loaded';
+          notice.innerHTML = '';
+        } else {
+          pill.className = 'pill pill-warn';
+          pill.textContent = 'YOLO11 Weights Required';
+          notice.innerHTML = `<div class="alert alert-info"><b>Model Setup Notice:</b> ${health.model.error}</div>`;
+        }
+        document.getElementById('storageModeText').textContent = `Storage: ${health.storage.storage_mode}`;
+        document.getElementById('stat-total').textContent = stats.total_reports;
+        document.getElementById('stat-pending').textContent = stats.pending_reports;
+        document.getElementById('stat-progress').textContent = stats.in_progress_reports;
+        document.getElementById('stat-repaired').textContent = stats.repaired_reports;
+      } catch (err) {
+        const currentBase = getApiBase();
+        document.getElementById('modelNotice').innerHTML = `
+          <div class="alert alert-err">
+            <b>API connection failed:</b> ${err}
+            <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input id="customApiBaseInput" value="${currentBase}" placeholder="Backend URL (e.g. https://your-backend.onrender.com)" style="flex:1; min-width:240px; margin:0; padding:8px 10px;" />
+              <button type="button" class="btn btn-dark" style="padding:8px 14px;" onclick="saveCustomApiBase()">Connect Backend</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    function switchAuthTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').style.display = isLogin ? 'block' : 'none';
+      document.getElementById('registerForm').style.display = isLogin ? 'none' : 'block';
+      document.getElementById('tabSignIn').className = isLogin ? 'btn btn-dark' : 'btn btn-outline';
+      document.getElementById('tabRegister').className = isLogin ? 'btn btn-outline' : 'btn btn-dark';
+      document.getElementById('authMsg').innerHTML = '';
+    }
+
+    function toggleDeptField() {
+      const role = document.getElementById('regRole').value;
+      const wrap = document.getElementById('regDeptWrap');
+      if (wrap) wrap.style.display = role === 'admin' ? 'block' : 'none';
+    }
+
+    function renderAuthView() {
+      const profileCard = document.getElementById('authProfileCard');
+      const formsWrap = document.getElementById('authFormsWrap');
+      if (state.user) {
+        profileCard.style.display = 'block';
+        formsWrap.style.display = 'none';
+        const roleLabel = state.user.role === 'admin' ? 'Road Authority / Inspector (Admin)' : 'Citizen / Customer';
+        const phoneLine = state.user.phone ? `<br/>Phone: <b>${state.user.phone}</b>` : '';
+        const deptLine = state.user.department ? `<br/>Department: <b>${state.user.department}</b>` : '';
+        document.getElementById('authProfileSummary').innerHTML =
+          `Name: <b>${state.user.name}</b><br/>Email: <b>${state.user.email}</b>${phoneLine}<br/>Role: <b>${roleLabel}</b>${deptLine}`;
+      } else {
+        profileCard.style.display = 'none';
+        formsWrap.style.display = 'block';
+        toggleDeptField();
+      }
+      updateIdentityUi();
+    }
+
+    async function loginAccount() {
+      const identifier = document.getElementById('loginIdentifier').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const msg = document.getElementById('authMsg');
+      if (!identifier || !password) {
+        msg.innerHTML = `<div class="alert alert-err">Please enter both name/email and password.</div>`;
+        return;
+      }
+      const res = await fetch(apiUrl('/api/v1/users/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const detail = data.detail || 'Login failed.';
+        const needsSignup = detail.toLowerCase().includes('sign up');
+        msg.innerHTML = `<div class="alert alert-err">${detail}${needsSignup ? ` <button type="button" class="btn btn-outline" style="margin-left:8px; padding:4px 10px; font-size:12px;" onclick="switchAuthTab('register')">Go to Sign Up</button>` : ''}</div>`;
+        return;
+      }
+      state.user = data;
+      localStorage.setItem('roadguard_user', JSON.stringify(state.user));
+      document.getElementById('loginPassword').value = '';
+      renderAuthView();
+      loadOverview();
+    }
+
+    async function registerAccount() {
+      const name = document.getElementById('regName').value.trim();
+      const phone = document.getElementById('regPhone').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const department = document.getElementById('regDepartment').value.trim();
+      const role = document.getElementById('regRole').value;
+      const password = document.getElementById('regPassword').value;
+      const msg = document.getElementById('authMsg');
+      if (name.length < 2 || !email.includes('@') || password.length < 4) {
+        msg.innerHTML = `<div class="alert alert-err">Enter valid full name, email, and password (at least 4 characters).</div>`;
+        return;
+      }
+      const res = await fetch(apiUrl('/api/v1/users/register'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, email, password, role, department })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.innerHTML = `<div class="alert alert-err">${data.detail || 'Registration failed.'}</div>`;
+        return;
+      }
+      state.user = data;
+      localStorage.setItem('roadguard_user', JSON.stringify(state.user));
+      document.getElementById('regPassword').value = '';
+      renderAuthView();
+      loadOverview();
+    }
+
+    function signOutAccount() {
+      state.user = null;
+      localStorage.removeItem('roadguard_user');
+      ['regName', 'regPhone', 'regEmail', 'regDepartment', 'regPassword', 'loginIdentifier', 'loginPassword'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      switchAuthTab('login');
+      document.getElementById('authMsg').innerHTML = '';
+      renderAuthView();
+      loadOverview();
+    }
+
+    function captureBrowserGps() {
+      return new Promise(resolve => {
+        if (!navigator.geolocation) return resolve(state.gps);
+        let settled = false;
+        const finish = (gpsObj) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guardTimer);
+          resolve(gpsObj);
+        };
+        const guardTimer = setTimeout(() => {
+          const pill = document.getElementById('gpsPill');
+          if (pill) pill.textContent = `GPS (fallback): ${state.gps.lat.toFixed(5)}, ${state.gps.lon.toFixed(5)}`;
+          finish(state.gps);
+        }, 1800);
+
+        try {
+          navigator.geolocation.getCurrentPosition(
+            pos => {
+              state.gps = { lat: pos.coords.latitude, lon: pos.coords.longitude, real: true };
+              const pill = document.getElementById('gpsPill');
+              if (pill) pill.textContent = `GPS: ${state.gps.lat.toFixed(5)}, ${state.gps.lon.toFixed(5)}`;
+              finish(state.gps);
+            },
+            () => {
+              const pill = document.getElementById('gpsPill');
+              if (pill) pill.textContent = `GPS (fallback): ${state.gps.lat.toFixed(5)}, ${state.gps.lon.toFixed(5)}`;
+              finish(state.gps);
+            },
+            { timeout: 1500, maximumAge: 30000 }
+          );
+        } catch (_) {
+          finish(state.gps);
+        }
+      });
+    }
+
+    async function refreshCameraDevices(activeDeviceId = null) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = devices.filter(d => d.kind === 'videoinput');
+        state.cameraDevices = videoInputs;
+
+        const select = document.getElementById('cameraSelect');
+        const prevVal = select.value;
+        const options = [
+          { value: 'facing:environment', label: 'Back Camera (Rear)' },
+          { value: 'facing:user', label: 'Front Camera' },
+        ];
+        videoInputs
+          .filter(dev => dev.deviceId)
+          .forEach((dev, idx) => {
+            const fallbackName = `Camera ${idx + 1}`;
+            const name = (dev.label || fallbackName).trim();
+            options.push({ value: `device:${dev.deviceId}`, label: name });
+          });
+
+        select.innerHTML = options
+          .map(o => `<option value="${o.value}">${o.label.replace(/</g, '&lt;')}</option>`)
+          .join('');
+
+        if (activeDeviceId && options.some(o => o.value === `device:${activeDeviceId}`)) {
+          select.value = `device:${activeDeviceId}`;
+        } else if (options.some(o => o.value === prevVal)) {
+          select.value = prevVal;
+        } else {
+          select.value = 'facing:environment';
+        }
+      } catch (_) {
+        // Ignore device enumeration errors before camera permission is granted.
+      }
+    }
+
+    function buildVideoConstraints(strictFacing = false) {
+      const selected = document.getElementById('cameraSelect').value || 'facing:environment';
+      if (selected.startsWith('device:')) {
+        const deviceId = selected.slice('device:'.length);
+        if (deviceId) {
+          return { deviceId: { exact: deviceId } };
+        }
+      }
+      const mode = selected.startsWith('facing:') ? selected.slice('facing:'.length) : 'environment';
+      return { facingMode: strictFacing ? { exact: mode } : { ideal: mode } };
+    }
+
+    function updateTorchButton() {
+      const btn = document.getElementById('torchBtn');
+      if (!btn) return;
+      if (state.torchOn) {
+        btn.className = 'btn btn-warn';
+        btn.textContent = '🔦 Torch On';
+      } else {
+        btn.className = 'btn btn-outline';
+        btn.textContent = '🔦 Torch Off';
+      }
+    }
+
+    async function applyTorchState(enable) {
+      if (!state.stream) return false;
+      const track = state.stream.getVideoTracks()[0];
+      if (!track || !track.applyConstraints) return false;
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (!caps || !caps.torch) {
+        return false;
+      }
+      await track.applyConstraints({ advanced: [{ torch: Boolean(enable) }] });
+      return true;
+    }
+
+    async function toggleLiveTorch() {
+      const alertBox = document.getElementById('liveAlert');
+      if (!state.stream) {
+        alertBox.innerHTML = `<div class="alert alert-info">Start the camera first to turn on the torch for night detection.</div>`;
+        return;
+      }
+      const target = !state.torchOn;
+      try {
+        const supported = await applyTorchState(target);
+        if (!supported) {
+          state.torchOn = false;
+          updateTorchButton();
+          alertBox.innerHTML = `<div class="alert alert-err">Torch/flashlight is not supported on this camera. Use a mobile device rear camera (e.g. Android Chrome) for night flash.</div>`;
+          return;
+        }
+        state.torchOn = target;
+        updateTorchButton();
+        alertBox.innerHTML = '';
+      } catch (err) {
+        state.torchOn = false;
+        updateTorchButton();
+        alertBox.innerHTML = `<div class="alert alert-err">Could not toggle torch: ${err.message}</div>`;
+      }
+    }
+
+    async function startLiveCamera() {
+      const alertBox = document.getElementById('liveAlert');
+      alertBox.innerHTML = '';
+      const selected = document.getElementById('cameraSelect').value || 'facing:environment';
+      const wantBackFacing = selected === 'facing:environment';
+      const wantTorch = state.torchOn;
+      stopLiveCamera();
+      captureBrowserGps();
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Browser camera API unavailable on this URL. Open via http://localhost:8000 or HTTPS.');
+        }
+        let usedFallback = false;
+        try {
+          state.stream = await navigator.mediaDevices.getUserMedia({
+            video: buildVideoConstraints(true),
+            audio: false
+          });
+        } catch (strictErr) {
+          if (strictErr && (strictErr.name === 'OverconstrainedError' || strictErr.name === 'NotFoundError')) {
+            usedFallback = wantBackFacing;
+            state.stream = await navigator.mediaDevices.getUserMedia({
+              video: buildVideoConstraints(false),
+              audio: false
+            });
+          } else {
+            throw strictErr;
+          }
+        }
+        const video = document.getElementById('liveVideo');
+        video.srcObject = state.stream;
+        try { await video.play(); } catch (_) {}
+        const track = state.stream.getVideoTracks()[0];
+        const settings = track && track.getSettings ? track.getSettings() : {};
+        const activeId = settings.deviceId || null;
+        await refreshCameraDevices(activeId);
+
+        if (usedFallback && state.cameraDevices.length <= 1) {
+          const camLabel = (track && track.label) ? track.label : 'Front Webcam';
+          alertBox.innerHTML = `<div class="alert alert-info">No built-in back camera found on this device (only <b>${camLabel}</b> is connected). Connect an external USB/phone camera (e.g., Windows Phone Link / DroidCam) or run the Android app / mobile browser to use a Back Camera.</div>`;
+        }
+
+        if (wantTorch) {
+          const ok = await applyTorchState(true).catch(() => false);
+          state.torchOn = ok;
+          updateTorchButton();
+        }
+        state.liveTimer = setInterval(processLiveFrame, 900);
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-err">Camera access failed or unavailable: ${err.message}</div>`;
+      }
+    }
+
+    async function switchLiveCamera() {
+      await refreshCameraDevices();
+      const select = document.getElementById('cameraSelect');
+      const alertBox = document.getElementById('liveAlert');
+      const deviceOptions = Array.from(select.options).filter(o => o.value.startsWith('device:'));
+
+      if (deviceOptions.length >= 2) {
+        const idx = deviceOptions.findIndex(o => o.value === select.value);
+        const nextIdx = idx >= 0 ? (idx + 1) % deviceOptions.length : 0;
+        select.value = deviceOptions[nextIdx].value;
+      } else if (deviceOptions.length === 1) {
+        alertBox.innerHTML = `<div class="alert alert-info">Only 1 camera (<b>${deviceOptions[0].textContent}</b>) is detected on this Windows laptop. Connect a USB camera / Phone Link camera or open on a mobile phone to switch to Back Camera.</div>`;
+        return;
+      } else {
+        select.value = select.value === 'facing:user' ? 'facing:environment' : 'facing:user';
+      }
+
+      if (state.stream) {
+        await startLiveCamera();
+      }
+    }
+
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => refreshCameraDevices());
+    }
+
+    async function onCameraSelectChange() {
+      if (state.stream) {
+        await startLiveCamera();
+      }
+    }
+
+    function stopLiveCamera() {
+      if (state.liveTimer) clearInterval(state.liveTimer);
+      state.liveTimer = null;
+      if (state.stream) {
+        applyTorchState(false).catch(() => {});
+        state.stream.getTracks().forEach(t => t.stop());
+      }
+      state.stream = null;
+      state.torchOn = false;
+      updateTorchButton();
+      const overlay = document.getElementById('liveOverlay');
+      overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    async function processLiveFrame() {
+      if (state.busy || !state.stream) return;
+      const video = document.getElementById('liveVideo');
+      if (!video.videoWidth) return;
+      state.busy = true;
+      try {
+        const snap = document.createElement('canvas');
+        snap.width = video.videoWidth;
+        snap.height = video.videoHeight;
+        snap.getContext('2d').drawImage(video, 0, 0);
+        const blob = await new Promise(r => snap.toBlob(r, 'image/jpeg', 0.85));
+
+        const form = new FormData();
+        form.append('file', blob, 'frame.jpg');
+        form.append('auto_report', document.getElementById('liveAutoReport').checked);
+        form.append('latitude', state.gps.lat);
+        form.append('longitude', state.gps.lon);
+        const activeUser = getActiveUser();
+        form.append('user_id', activeUser.uid);
+        form.append('user_name', activeUser.name);
+        form.append('user_email', activeUser.email);
+
+        const res = await fetch(apiUrl('/api/v1/detect/frame'), { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) {
+          document.getElementById('liveAlert').innerHTML = `<div class="alert alert-err">${data.detail}</div>`;
+          return;
+        }
+        drawBoxes(data.detections);
+        renderTelemetry(data);
+      } catch (e) {
+        document.getElementById('liveAlert').innerHTML = `<div class="alert alert-err">${e}</div>`;
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    function drawBoxes(detections) {
+      const overlay = document.getElementById('liveOverlay');
+      const video = document.getElementById('liveVideo');
+      overlay.width = video.clientWidth;
+      overlay.height = video.clientHeight;
+      const ctx = overlay.getContext('2d');
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      detections.forEach(d => {
+        const [x1, y1, x2, y2] = d.normalized_xyxy;
+        const rx = x1 * overlay.width, ry = y1 * overlay.height;
+        const rw = (x2 - x1) * overlay.width, rh = (y2 - y1) * overlay.height;
+        ctx.strokeStyle = d.severity === 'High' ? '#EF4444' : d.severity === 'Medium' ? '#F59E0B' : '#38BDF8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = ctx.strokeStyle;
+        const label = `${d.damage_type} ${(d.confidence * 100).toFixed(1)}%`;
+        ctx.fillRect(rx, Math.max(0, ry - 22), ctx.measureText(label).width + 14, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(label, rx + 6, Math.max(15, ry - 6));
+      });
+    }
+
+    function renderTelemetry(data) {
+      const box = document.getElementById('liveTelemetry');
+      if (!data.road_detected) {
+        box.innerHTML = `<div class="alert alert-err"><b>Road Not Found</b><br/>${data.status_message || 'Point the camera at a road surface.'}</div>`;
+        return;
+      }
+      if (!data.damage_detected) {
+        box.innerHTML = `<p>Clean road surface — no damage detected (${data.inference_ms} ms).</p>`;
+        return;
+      }
+      box.innerHTML = `
+        <p><span class="badge sev-${data.overall_severity}">${data.overall_severity} Severity</span> &nbsp; <b>${data.primary_damage_type}</b> (${data.inference_ms} ms)</p>
+        ${data.report_created ? `<div class="alert alert-info">Auto-report created: <b>${data.report.id}</b></div>` : ''}
+        ${data.is_duplicate ? `<div class="alert alert-info">Duplicate prevented (matches ${data.duplicate_of_report_id})</div>` : ''}
+        <ul>${data.detections.map(d => `<li><b>${d.damage_type}</b> — ${(d.confidence*100).toFixed(1)}% (${d.severity})</li>`).join('')}</ul>
+      `;
+    }
+
+    async function analyzeUploadedImage() {
+      const file = document.getElementById('uploadFile').files[0];
+      const alertBox = document.getElementById('uploadAlert');
+      const resultBox = document.getElementById('uploadResults');
+      if (!file) {
+        alertBox.innerHTML = `<div class="alert alert-err">Please select a road image first.</div>`;
+        return;
+      }
+      alertBox.innerHTML = '';
+      resultBox.innerHTML = 'Running YOLO11 inference...';
+      try {
+        await captureBrowserGps();
+
+        const form = new FormData();
+        form.append('file', file);
+        form.append('confidence', document.getElementById('confSlider').value);
+        form.append('auto_report', document.getElementById('uploadAutoReport').checked);
+        form.append('latitude', state.gps.lat);
+        form.append('longitude', state.gps.lon);
+        const activeUser = getActiveUser();
+        form.append('user_id', activeUser.uid);
+        form.append('user_name', activeUser.name);
+        form.append('user_email', activeUser.email);
+        form.append('include_annotated_image', 'true');
+
+        const res = await fetch(apiUrl('/api/v1/detect/image'), { method: 'POST', body: form });
+        const rawText = await res.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch (_) { data = { detail: rawText || `Server error (${res.status})` }; }
+        if (!res.ok) {
+          alertBox.innerHTML = `<div class="alert alert-err">${data.detail || 'Detection request failed.'}</div>`;
+          resultBox.innerHTML = '';
+          return;
+        }
+
+        const imgHtml = data.annotated_image_base64
+          ? `<img src="data:image/jpeg;base64,${data.annotated_image_base64}" style="width:100%; border-radius:12px; margin-bottom:12px;" />`
+          : '';
+        if (!data.road_detected) {
+          resultBox.innerHTML = `
+            ${imgHtml}
+            <div class="alert alert-err"><b>Road Not Found</b><br/>${data.status_message || 'No road surface found in this image. Please upload a clear road photo.'}</div>
+          `;
+          return;
+        }
+        resultBox.innerHTML = `
+          ${imgHtml}
+          <p><span class="badge sev-${data.overall_severity}">${data.overall_severity} Severity</span> &nbsp; <b>${data.primary_damage_type || 'Clean Road — No Damage'}</b> (${data.inference_ms} ms)</p>
+          ${data.report_created ? `<div class="alert alert-info">Report saved: <b>${data.report.id}</b></div>` : ''}
+          ${data.is_duplicate ? `<div class="alert alert-info">Duplicate skipped (existing: ${data.duplicate_of_report_id})</div>` : ''}
+          <ul>${data.detections.map(d => `<li><b>${d.damage_type}</b> — ${(d.confidence*100).toFixed(1)}% (${d.severity})</li>`).join('')}</ul>
+        `;
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-err">Detection failed: ${err.message || err}</div>`;
+        resultBox.innerHTML = '';
+      }
+    }
+
+    function displayMediaUrl(url) {
+      if (!url) return '';
+      const base = getApiBase();
+      try {
+        const parsed = new URL(url, window.location.origin);
+        if ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') && parsed.pathname.startsWith('/uploads/')) {
+          return base ? base + parsed.pathname : parsed.pathname;
+        }
+      } catch (_) {}
+      if (url.startsWith('/uploads/') && base) {
+        return base + url;
+      }
+      return url;
+    }
+
+    function initMap() {
+      if (state.map) { setTimeout(() => state.map.invalidateSize(), 150); return; }
+      state.map = L.map('map');
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(state.map);
+      state.markerLayer = L.layerGroup().addTo(state.map);
+    }
+
+    function getMarkerColor(severity, status) {
+      if (String(status || '').toLowerCase() === 'repaired') return '#10B981';
+      const sev = String(severity || '').toLowerCase();
+      if (sev === 'high') return '#EF4444';
+      if (sev === 'medium') return '#F59E0B';
+      return '#0284C7';
+    }
+
+    function createColorPinIcon(color) {
+      return L.divIcon({
+        className: '',
+        html: `<div class="color-pin" style="background:${color};"></div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 24],
+        popupAnchor: [0, -24]
+      });
+    }
+
+    async function loadMapReports() {
+      const statusFilter = document.getElementById('mapStatusFilter')
+        ? document.getElementById('mapStatusFilter').value
+        : '';
+      const url = apiUrl(statusFilter
+        ? `/api/v1/reports?status=${encodeURIComponent(statusFilter)}`
+        : '/api/v1/reports');
+      const reports = await fetch(url).then(r => r.json());
+      state.markerLayer.clearLayers();
+      const countEl = document.getElementById('mapPinCount');
+      if (countEl) countEl.textContent = `${reports.length} pin(s)`;
+
+      const bounds = [];
+      reports.forEach(r => {
+        const color = getMarkerColor(r.severity, r.status);
+        const imgSrc = displayMediaUrl(r.image_url);
+        const popupHtml = `
+          <div style="min-width:210px; font-family:inherit;">
+            ${imgSrc ? `<img src="${imgSrc}" alt="Road Damage" style="width:100%; height:110px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />` : ''}
+            <div style="font-weight:800; font-size:14px; color:#0A192F; margin-bottom:4px;">${r.damage_type}</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+              <span class="badge sev-${r.severity}">${r.severity}</span>
+              <span class="badge st-${r.status}">${r.status}</span>
+            </div>
+            <div style="font-size:12px; color:#475569;">Confidence: <b>${(r.confidence * 100).toFixed(1)}%</b></div>
+            ${r.address ? `<div style="font-size:12px; color:#475569; margin-top:2px;">${r.address}</div>` : ''}
+            <div style="font-size:12px; color:#0A192F; margin-top:4px;">GPS: ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</div>
+          </div>
+        `;
+        L.marker([r.latitude, r.longitude], { icon: createColorPinIcon(color) })
+          .addTo(state.markerLayer)
+          .bindPopup(popupHtml);
+        bounds.push([r.latitude, r.longitude]);
+      });
+      if (bounds.length === 1) {
+        state.map.setView(bounds[0], 15);
+      } else if (bounds.length > 1) {
+        state.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+      } else {
+        state.map.setView([state.gps.lat, state.gps.lon], 13);
+      }
+    }
+
+    async function loadMyReports() {
+      const activeUser = getActiveUser();
+      const reports = await fetch(apiUrl(`/api/v1/reports?user_id=${encodeURIComponent(activeUser.uid)}`)).then(r => r.json());
+      document.getElementById('myReportsGrid').innerHTML = reports.length
+        ? reports.map(r => reportCardHtml(r, false)).join('')
+        : '<div class="card">No reports submitted for this user yet.</div>';
+    }
+
+    async function loadAdminReports() {
+      const reports = await fetch(apiUrl('/api/v1/reports')).then(r => r.json());
+      document.getElementById('adminReportsGrid').innerHTML = reports.length
+        ? reports.map(r => reportCardHtml(r, true)).join('')
+        : '<div class="card">No road damage reports recorded yet.</div>';
+    }
+
+    function reportCardHtml(r, isAdmin) {
+      const imgSrc = displayMediaUrl(r.image_url);
+      return `
+        <div class="card">
+          ${imgSrc ? `<img class="report-img" src="${imgSrc}" alt="Damage" />` : ''}
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;">
+            <b>${r.damage_type} (${r.id})</b>
+            <span class="badge st-${r.status}">${r.status}</span>
+          </div>
+          <div style="margin:8px 0;">
+            <span class="badge sev-${r.severity}">${r.severity} Severity</span>
+            <span style="font-size:12.5px; color:var(--slate); margin-left:8px;">Conf: ${(r.confidence*100).toFixed(1)}%</span>
+          </div>
+          <div style="font-size:13px; color:var(--dark-blue);">GPS: ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</div>
+          <div style="font-size:12px; color:var(--slate); margin-top:4px;">${new Date(r.created_at).toLocaleString()}</div>
+          <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+            ${isAdmin ? `
+              <select id="status-${r.id}" name="status" aria-label="Repair status for ${r.id}" style="margin:0; flex:1;" onchange="updateReportStatus('${r.id}', this.value)">
+                <option ${r.status==='Pending'?'selected':''}>Pending</option>
+                <option ${r.status==='In Progress'?'selected':''}>In Progress</option>
+                <option ${r.status==='Repaired'?'selected':''}>Repaired</option>
+              </select>` : ''}
+            <button type="button" class="btn btn-danger" style="padding:9px 14px; font-size:13px;" onclick="deleteReport('${r.id}')">Delete</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function deleteReport(id) {
+      if (!confirm(`Delete report ${id} and its captured image?`)) return;
+      const res = await fetch(apiUrl(`/api/v1/reports/${encodeURIComponent(id)}`), { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || 'Could not delete report.');
+        return;
+      }
+      loadMyReports();
+      loadAdminReports();
+      loadOverview();
+      if (state.map) loadMapReports();
+    }
+
+    async function updateReportStatus(id, status) {
+      await fetch(apiUrl(`/api/v1/reports/${id}/status`), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      loadAdminReports();
+      loadOverview();
+    }
+
+    async function startFeedbackCamera() {
+      const alertBox = document.getElementById('fbAlert');
+      alertBox.innerHTML = '';
+      stopFeedbackCamera();
+      try {
+        try {
+          state.fbStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { exact: 'environment' } },
+            audio: false
+          });
+        } catch (_) {
+          state.fbStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+        }
+        document.getElementById('fbVideo').srcObject = state.fbStream;
+        document.getElementById('fbCamBox').style.display = 'block';
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-err">Camera access failed: ${err.message}</div>`;
+      }
+    }
+
+    function stopFeedbackCamera() {
+      if (state.fbStream) {
+        state.fbStream.getTracks().forEach(t => t.stop());
+      }
+      state.fbStream = null;
+      const box = document.getElementById('fbCamBox');
+      if (box) box.style.display = 'none';
+    }
+
+    async function captureFeedbackPhoto() {
+      const video = document.getElementById('fbVideo');
+      if (!video || !video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      state.fbCapturedBlob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+      const preview = document.getElementById('fbPreview');
+      preview.src = URL.createObjectURL(state.fbCapturedBlob);
+      preview.style.display = 'block';
+      document.getElementById('fbFile').value = '';
+      stopFeedbackCamera();
+    }
+
+    function onFeedbackFileSelected() {
+      const file = document.getElementById('fbFile').files[0];
+      if (!file) return;
+      state.fbCapturedBlob = null;
+      const preview = document.getElementById('fbPreview');
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+    }
+
+    function clearFeedbackPhoto() {
+      state.fbCapturedBlob = null;
+      document.getElementById('fbFile').value = '';
+      const preview = document.getElementById('fbPreview');
+      preview.style.display = 'none';
+      preview.src = '';
+      stopFeedbackCamera();
+    }
+
+    function prefillFeedbackCustomer() {
+      if (!state.user) return;
+      const n = document.getElementById('fbUserName');
+      const p = document.getElementById('fbPhone');
+      const e = document.getElementById('fbUserEmail');
+      if (n && !n.value.trim()) n.value = state.user.name || '';
+      if (p && !p.value.trim()) p.value = state.user.phone || '';
+      if (e && !e.value.trim()) e.value = state.user.email || '';
+    }
+
+    async function submitFeedback() {
+      const typedName = document.getElementById('fbUserName').value.trim();
+      const customerName = typedName || (state.user ? state.user.name : '');
+      const customerPhone = document.getElementById('fbPhone').value.trim();
+      const customerEmail = document.getElementById('fbUserEmail').value.trim() || getActiveUser().email;
+      const place = document.getElementById('fbPlace').value.trim();
+      const condition = document.getElementById('fbCondition').value;
+      const severity = document.getElementById('fbSeverity').value;
+      const comments = document.getElementById('fbComments').value.trim() || 'Road is not good in this place.';
+      const alsoMap = document.getElementById('fbAddToMap').checked;
+      const alertBox = document.getElementById('fbAlert');
+
+      if (customerName.length < 2) {
+        alertBox.innerHTML = `<div class="alert alert-err">Please enter your name.</div>`;
+        return;
+      }
+      if (place.length < 2) {
+        alertBox.innerHTML = `<div class="alert alert-err">Please enter the place / road name.</div>`;
+        return;
+      }
+
+      alertBox.innerHTML = `<div class="alert alert-info">Submitting feedback &amp; capturing GPS...</div>`;
+      await captureBrowserGps();
+
+      const activeUser = getActiveUser();
+      const form = new FormData();
+      form.append('place_name', place);
+      form.append('road_condition', condition);
+      form.append('severity', severity);
+      form.append('comments', comments);
+      form.append('latitude', state.gps.lat);
+      form.append('longitude', state.gps.lon);
+      form.append('user_id', activeUser.uid);
+      form.append('user_name', customerName);
+      form.append('user_phone', customerPhone);
+      form.append('user_email', customerEmail);
+      form.append('also_add_to_map', alsoMap);
+
+      const uploadFile = document.getElementById('fbFile').files[0];
+      if (state.fbCapturedBlob) {
+        form.append('file', state.fbCapturedBlob, 'captured_road_feedback.jpg');
+      } else if (uploadFile) {
+        form.append('file', uploadFile);
+      }
+
+      const res = await fetch(apiUrl('/api/v1/feedback'), { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) {
+        alertBox.innerHTML = `<div class="alert alert-err">${data.detail || 'Could not submit feedback.'}</div>`;
+        return;
+      }
+
+      alertBox.innerHTML = `<div class="alert alert-info">Thank you! Feedback <b>${data.feedback.id}</b> saved${data.linked_report ? ` and pinned on GPS Map (${data.linked_report.id})` : ''}.</div>`;
+      document.getElementById('fbPlace').value = '';
+      document.getElementById('fbComments').value = '';
+      clearFeedbackPhoto();
+      loadFeedback();
+      loadOverview();
+    }
+
+    async function loadFeedback() {
+      const items = await fetch(apiUrl('/api/v1/feedback')).then(r => r.json());
+      const box = document.getElementById('feedbackList');
+      if (!items.length) {
+        box.innerHTML = `<div style="color:var(--slate); font-size:14px;">No customer road feedback submitted yet.</div>`;
+        return;
+      }
+      box.innerHTML = items.map(f => {
+        const imgSrc = displayMediaUrl(f.image_url);
+        return `
+        <div style="border:1px solid var(--border); border-radius:12px; padding:12px; background:var(--off-white);">
+          ${imgSrc ? `<img src="${imgSrc}" alt="Road Feedback" style="width:100%; height:150px; object-fit:cover; border-radius:10px; margin-bottom:8px;" />` : ''}
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <b>${f.place_name}</b>
+            <span class="badge sev-${f.severity}">${f.severity} Severity</span>
+          </div>
+          <div style="font-size:13px; font-weight:700; color:var(--dark-blue); margin-top:4px;">${f.road_condition}</div>
+          <p style="font-size:13px; color:var(--slate); margin:6px 0;">${f.comments}</p>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="font-size:12px; color:var(--slate);">By <b>${f.user_name}</b>${f.user_phone ? ` (${f.user_phone})` : ''} • GPS: ${f.latitude.toFixed(5)}, ${f.longitude.toFixed(5)} • ${new Date(f.created_at).toLocaleString()}</div>
+            <button type="button" class="btn btn-danger" style="padding:6px 12px; font-size:12px;" onclick="deleteFeedback('${f.id}')">Delete</button>
+          </div>
+        </div>
+      `;
+      }).join('');
+    }
+
+    async function deleteFeedback(id) {
+      if (!confirm(`Delete feedback ${id}?`)) return;
+      const res = await fetch(apiUrl(`/api/v1/feedback/${encodeURIComponent(id)}`), { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || 'Could not delete feedback.');
+        return;
+      }
+      loadFeedback();
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>

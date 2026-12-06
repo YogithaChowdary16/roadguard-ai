@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "mkdir -p dist && cp backend/app/web/index.html dist/index.html && printf 'window.ROADGUARD_API_BASE = \"%s\";\\n' \"${API_BASE_URL:-}\" > dist/config.js",
+  "outputDirectory": "dist"
+}

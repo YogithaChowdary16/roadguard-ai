@@ -1,0 +1,13 @@
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+ultralytics==8.4.142
+opencv-python==5.0.0.93
+pillow==12.3.0
+numpy==2.5.2
+pydantic==2.13.5
+pydantic-settings>=2.6.0
+python-multipart==0.0.32
+python-dotenv==1.2.3
+firebase-admin>=6.5.0
+httpx==0.28.1
+pytest>=8.0.0

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: roadguard-ai-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: USE_LOCAL_STORE_FALLBACK
+        value: "true"

@@ -1,0 +1,47 @@
+name: road_damage_app
+description: AI-Based Road Damage Detection and Reporting System powered by YOLO11, Flutter, FastAPI, Firebase, and Google Maps.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # State management & networking
+  provider: ^6.1.2
+  http: ^1.2.2
+  intl: ^0.19.0
+  uuid: ^4.5.1
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.3
+
+  # Live camera & Ultralytics YOLO11 on-device inference
+  camera: ^0.11.0+2
+  ultralytics_yolo: ^0.8.0
+  image_picker: ^1.1.2
+  permission_handler: ^11.3.1
+
+  # GPS & Google Maps
+  geolocator: ^13.0.2
+  geocoding: ^3.0.0
+  google_maps_flutter: ^2.10.0
+
+  # Firebase Auth, Firestore & Storage
+  firebase_core: ^3.8.0
+  firebase_auth: ^5.3.3
+  cloud_firestore: ^5.5.0
+  firebase_storage: ^12.3.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - android/app/src/main/assets/
