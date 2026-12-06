@@ -580,10 +580,28 @@
       document.getElementById('authMsg').innerHTML = '';
     }
 
+    let adminSignUpAuthorized = false;
+
     function toggleDeptField() {
-      const role = document.getElementById('regRole').value;
+      const roleEl = document.getElementById('regRole');
       const wrap = document.getElementById('regDeptWrap');
-      if (wrap) wrap.style.display = role === 'admin' ? 'block' : 'none';
+      if (!roleEl) return;
+      if (roleEl.value === 'admin') {
+        if (!adminSignUpAuthorized) {
+          const entered = window.prompt('Admin Access Verification: Enter the authorized Admin Key:');
+          if (!entered || entered.trim().toLowerCase() !== 'yogithachowdary16@gmail.com') {
+            alert('Invalid Admin Key. Admin registration is restricted.');
+            roleEl.value = 'user';
+            if (wrap) wrap.style.display = 'none';
+            return;
+          }
+          adminSignUpAuthorized = true;
+        }
+        if (wrap) wrap.style.display = 'block';
+      } else {
+        adminSignUpAuthorized = false;
+        if (wrap) wrap.style.display = 'none';
+      }
     }
 
     function renderAuthView() {
@@ -626,6 +644,7 @@
         return;
       }
       state.user = data;
+      adminSignUpAuthorized = false;
       localStorage.setItem('roadguard_user', JSON.stringify(state.user));
       document.getElementById('loginPassword').value = '';
       renderAuthView();
@@ -644,6 +663,10 @@
         msg.innerHTML = `<div class="alert alert-err">Enter valid full name, email, and password (at least 4 characters).</div>`;
         return;
       }
+      if (role === 'admin' && !adminSignUpAuthorized) {
+        msg.innerHTML = `<div class="alert alert-err">Admin authorization required. Please re-select Admin and enter the Admin Key.</div>`;
+        return;
+      }
       const res = await fetch(apiUrl('/api/v1/users/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -655,6 +678,7 @@
         return;
       }
       state.user = data;
+      adminSignUpAuthorized = false;
       localStorage.setItem('roadguard_user', JSON.stringify(state.user));
       document.getElementById('regPassword').value = '';
       renderAuthView();
