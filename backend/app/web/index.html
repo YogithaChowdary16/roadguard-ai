@@ -438,22 +438,14 @@
     function getApiBase() {
       const saved = (localStorage.getItem('roadguard_api_base') || '').trim();
       const configured = (typeof window.ROADGUARD_API_BASE === 'string' ? window.ROADGUARD_API_BASE : '').trim();
-      return (saved || configured).replace(/\/+$/, '');
+      const chosen = (saved && !saved.includes('github.com') ? saved : configured).replace(/\/+$/, '');
+      return chosen && !chosen.includes('github.com') ? chosen : '';
     }
 
     function apiUrl(path) {
       const base = getApiBase();
       if (!base) return path;
       return base + (path.startsWith('/') ? path : '/' + path);
-    }
-
-    function saveCustomApiBase() {
-      const input = document.getElementById('customApiBaseInput');
-      if (!input) return;
-      const val = input.value.trim().replace(/\/+$/, '');
-      if (val) localStorage.setItem('roadguard_api_base', val);
-      else localStorage.removeItem('roadguard_api_base');
-      loadOverview();
     }
 
     const state = {
@@ -551,15 +543,7 @@
         document.getElementById('stat-progress').textContent = stats.in_progress_reports;
         document.getElementById('stat-repaired').textContent = stats.repaired_reports;
       } catch (err) {
-        const currentBase = getApiBase();
-        document.getElementById('modelNotice').innerHTML = `
-          <div class="alert alert-err">
-            <b>API connection failed:</b> ${err}
-            <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input id="customApiBaseInput" value="${currentBase}" placeholder="Backend URL (e.g. https://your-backend.onrender.com)" style="flex:1; min-width:240px; margin:0; padding:8px 10px;" />
-              <button type="button" class="btn btn-dark" style="padding:8px 14px;" onclick="saveCustomApiBase()">Connect Backend</button>
-            </div>
-          </div>`;
+        document.getElementById('modelNotice').innerHTML = '';
       }
     }
 
