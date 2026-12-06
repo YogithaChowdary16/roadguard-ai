@@ -476,6 +476,44 @@ class ReportRepository:
                 raise LookupError("No account found for this name, email, or phone. Please Sign Up first.")
         return None
 
+    def list_users(self) -> list[dict[str, Any]]:
+        if self._firestore_client is not None:
+            docs = [
+                self._public_user(doc.to_dict() | {"uid": doc.id})
+                for doc in self._firestore_client.collection("users").stream()
+            ]
+            users = [u for u in docs if u is not None]
+        else:
+            with self._lock:
+                users = [
+                    u
+                    for u in (
+                        self._public_user(rec)
+                        for rec in self._read_local_users().values()
+                    )
+                    if u is not None
+                ]
+        users.sort(key=lambda u: str(u.get("created_at", "")), reverse=True)
+        return users
+
+    def update_user_role(self, uid: str, role: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            if self._firestore_client is not None:
+                ref = self._firestore_client.collection("users").document(uid)
+                snap = ref.get()
+                if not snap.exists:
+                    return None
+                ref.update({"role": role})
+                updated = (snap.to_dict() or {}) | {"uid": uid, "role": role}
+                return self._public_user(updated)
+
+            users = self._read_local_users()
+            if uid not in users:
+                return None
+            users[uid]["role"] = role
+            self._write_local_users(users)
+            return self._public_user(users[uid])
+
     def create_feedback(
         self,
         payload: dict[str, Any],

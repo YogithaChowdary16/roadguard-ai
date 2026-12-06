@@ -151,6 +151,21 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(ok_login.status_code, 200)
             self.assertEqual(ok_login.json()["email"], "kiran@roads.gov.in")
 
+            users_list = client.get("/api/v1/users")
+            self.assertEqual(users_list.status_code, 200)
+            self.assertGreaterEqual(len(users_list.json()), 2)
+
+            promote_res = client.patch(
+                "/api/v1/users/user-123/role",
+                json={"role": "admin"},
+            )
+            self.assertEqual(promote_res.status_code, 200)
+            self.assertEqual(promote_res.json()["role"], "admin")
+            self.assertEqual(
+                client.patch("/api/v1/users/missing-uid/role", json={"role": "admin"}).status_code,
+                404,
+            )
+
             jpg = _sample_jpg_bytes()
             det_res = client.post(
                 "/api/v1/detect/image",

@@ -137,6 +137,10 @@ class UserProfileOut(BaseModel):
     created_at: str
 
 
+class UserRoleUpdateIn(BaseModel):
+    role: UserRole
+
+
 class CustomerFeedbackOut(BaseModel):
     id: str
     user_id: str

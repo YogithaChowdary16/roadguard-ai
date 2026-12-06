@@ -5,7 +5,13 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from app.firebase_service import ReportRepository
-from app.schemas import UserLoginIn, UserProfileIn, UserProfileOut, UserRegisterIn
+from app.schemas import (
+    UserLoginIn,
+    UserProfileIn,
+    UserProfileOut,
+    UserRegisterIn,
+    UserRoleUpdateIn,
+)
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -44,9 +50,28 @@ def login_user(payload: UserLoginIn, request: Request) -> UserProfileOut:
     if record is None:
         raise HTTPException(
             status_code=401,
-            detail="Incorrect password. Please try again.",
+            detail="Password mismatch. Please check your password and try again.",
         )
     return UserProfileOut(**record)
+
+
+@router.get("", response_model=list[UserProfileOut])
+def list_users(request: Request) -> list[UserProfileOut]:
+    repo = get_repository(request)
+    return [UserProfileOut(**u) for u in repo.list_users()]
+
+
+@router.patch("/{uid}/role", response_model=UserProfileOut)
+def update_user_role(
+    uid: str,
+    payload: UserRoleUpdateIn,
+    request: Request,
+) -> UserProfileOut:
+    repo = get_repository(request)
+    updated = repo.update_user_role(uid=uid, role=payload.role)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"User '{uid}' not found.")
+    return UserProfileOut(**updated)
 
 
 @router.post("/profile", response_model=UserProfileOut)

@@ -143,7 +143,7 @@
 
   <main class="container">
     <!-- HOME DASHBOARD -->
-    <section id="screen-home" class="screen active">
+    <section id="screen-home" class="screen">
       <div class="hero">
         <div>
           <h1 id="welcomeHeading">Welcome to RoadGuard AI</h1>
@@ -182,7 +182,7 @@
           <h3>🗺️ GPS Damage Map</h3>
           <p style="color: var(--slate); font-size: 14px;">Inspect every reported damage pin, severity level, and current repair status on an interactive map.</p>
         </div>
-        <div class="card action-card" onclick="showScreen('admin')">
+        <div class="card action-card" id="homeAdminCard" onclick="showScreen('admin')">
           <h3>🛠️ Admin Dashboard</h3>
           <p style="color: var(--slate); font-size: 14px;">Review road authority totals and transition report statuses between Pending, In Progress, and Repaired.</p>
         </div>
@@ -194,7 +194,7 @@
     </section>
 
     <!-- AUTH SCREEN -->
-    <section id="screen-auth" class="screen">
+    <section id="screen-auth" class="screen active">
       <div class="card" style="max-width: 500px; margin: 0 auto;">
         <div id="authProfileCard" style="display:none;">
           <h2 style="margin-top:0;">Logged In Profile</h2>
@@ -341,8 +341,16 @@
 
     <!-- ADMIN DASHBOARD -->
     <section id="screen-admin" class="screen">
+      <div class="card" style="margin-bottom: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;">Registered Users &amp; Admin Access</h2>
+          <button class="btn btn-outline" onclick="loadAdminUsers()">Refresh Users</button>
+        </div>
+        <div id="adminUsersGrid" class="grid-2"></div>
+      </div>
+
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h2 style="margin:0;">Admin Maintenance Dashboard</h2>
+        <h2 style="margin:0;">Road Damage Reports</h2>
         <button class="btn btn-outline" onclick="loadAdminReports()">Refresh</button>
       </div>
       <div id="adminReportsGrid" class="grid-2"></div>
@@ -463,6 +471,12 @@
     };
 
     function showScreen(name) {
+      if (!state.user && name !== 'auth') {
+        name = 'auth';
+      }
+      if (name === 'admin' && (!state.user || state.user.role !== 'admin')) {
+        name = 'home';
+      }
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
       document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
       document.getElementById('screen-' + name).classList.add('active');
@@ -474,7 +488,7 @@
       if (name === 'map') { initMap(); loadMapReports(); }
       if (name === 'feedback') { prefillFeedbackCustomer(); loadFeedback(); }
       if (name === 'reports') loadMyReports();
-      if (name === 'admin') loadAdminReports();
+      if (name === 'admin') { loadAdminUsers(); loadAdminReports(); }
     }
 
     function getActiveUser() {
@@ -496,21 +510,31 @@
     }
 
     function updateIdentityUi() {
+      const mainNav = document.getElementById('mainNav');
       const navAuth = document.getElementById('nav-auth');
+      const navAdmin = document.getElementById('nav-admin');
       const navLogout = document.getElementById('nav-logout');
+      const homeAdminCard = document.getElementById('homeAdminCard');
       const heading = document.getElementById('welcomeHeading');
       const sub = document.getElementById('welcomeSub');
       const heroBtn = document.getElementById('heroAuthBtn');
 
       if (state.user) {
-        const roleLabel = state.user.role === 'admin' ? 'Road Authority Admin' : 'Citizen / Field Reporter';
+        const isAdmin = state.user.role === 'admin';
+        const roleLabel = isAdmin ? 'Road Authority Admin' : 'Citizen / Customer';
         const deptText = state.user.department ? ` • ${state.user.department}` : '';
+        if (mainNav) mainNav.style.display = 'flex';
+        if (navAdmin) navAdmin.style.display = isAdmin ? 'inline-block' : 'none';
+        if (homeAdminCard) homeAdminCard.style.display = isAdmin ? 'block' : 'none';
         heading.textContent = `Hello, ${state.user.name}`;
         if (sub) sub.textContent = `${roleLabel}${deptText} — Real-Time YOLO11 Road Damage Detection & Maintenance`;
         if (navAuth) navAuth.textContent = state.user.name;
         if (navLogout) navLogout.style.display = 'inline-block';
         if (heroBtn) heroBtn.textContent = 'Logout';
       } else {
+        if (mainNav) mainNav.style.display = 'none';
+        if (navAdmin) navAdmin.style.display = 'none';
+        if (homeAdminCard) homeAdminCard.style.display = 'none';
         heading.textContent = 'Welcome to RoadGuard AI';
         if (sub) sub.textContent = 'Real-Time YOLO11 Road Damage Detection, Automatic GPS Tagging & Maintenance Reporting';
         if (navAuth) navAuth.textContent = 'Login / Sign Up';
@@ -605,7 +629,7 @@
       localStorage.setItem('roadguard_user', JSON.stringify(state.user));
       document.getElementById('loginPassword').value = '';
       renderAuthView();
-      loadOverview();
+      showScreen('home');
     }
 
     async function registerAccount() {
@@ -634,7 +658,7 @@
       localStorage.setItem('roadguard_user', JSON.stringify(state.user));
       document.getElementById('regPassword').value = '';
       renderAuthView();
-      loadOverview();
+      showScreen('home');
     }
 
     function signOutAccount() {
@@ -647,7 +671,7 @@
       switchAuthTab('login');
       document.getElementById('authMsg').innerHTML = '';
       renderAuthView();
-      loadOverview();
+      showScreen('auth');
     }
 
     function captureBrowserGps() {
@@ -1113,6 +1137,61 @@
         : '<div class="card">No reports submitted for this user yet.</div>';
     }
 
+    async function loadAdminUsers() {
+      const box = document.getElementById('adminUsersGrid');
+      if (!box) return;
+      try {
+        const users = await fetch(apiUrl('/api/v1/users')).then(r => r.json());
+        if (!users.length) {
+          box.innerHTML = '<div class="card">No registered users yet.</div>';
+          return;
+        }
+        box.innerHTML = users.map(u => {
+          const isAdm = u.role === 'admin';
+          const nextRole = isAdm ? 'user' : 'admin';
+          const isSelf = state.user && state.user.uid === u.uid;
+          return `
+            <div class="card" style="padding:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <b>${u.name}${isSelf ? ' (You)' : ''}</b>
+                <span class="badge ${isAdm ? 'st-Repaired' : 'st-In Progress'}">${isAdm ? 'Admin' : 'Customer / User'}</span>
+              </div>
+              <div style="font-size:13px; color:var(--slate); margin-top:6px;">Email: <b>${u.email}</b></div>
+              ${u.phone ? `<div style="font-size:13px; color:var(--slate);">Phone: <b>${u.phone}</b></div>` : ''}
+              ${u.department ? `<div style="font-size:13px; color:var(--slate);">Dept: <b>${u.department}</b></div>` : ''}
+              <div style="margin-top:10px;">
+                <button type="button" class="btn ${isAdm ? 'btn-outline' : 'btn-dark'}" style="padding:7px 12px; font-size:12.5px;" onclick="toggleUserRole('${u.uid}', '${nextRole}')">
+                  ${isAdm ? 'Remove Admin (Make User)' : 'Make Admin'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-err">Could not load users: ${err}</div>`;
+      }
+    }
+
+    async function toggleUserRole(uid, nextRole) {
+      const res = await fetch(apiUrl(`/api/v1/users/${encodeURIComponent(uid)}/role`), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: nextRole })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || 'Could not update user role.');
+        return;
+      }
+      const updated = await res.json();
+      if (state.user && state.user.uid === updated.uid) {
+        state.user = updated;
+        localStorage.setItem('roadguard_user', JSON.stringify(state.user));
+        updateIdentityUi();
+      }
+      loadAdminUsers();
+    }
+
     async function loadAdminReports() {
       const reports = await fetch(apiUrl('/api/v1/reports')).then(r => r.json());
       document.getElementById('adminReportsGrid').innerHTML = reports.length
@@ -1345,7 +1424,12 @@
       loadFeedback();
     }
 
-    loadOverview();
+    if (state.user) {
+      showScreen('home');
+    } else {
+      updateIdentityUi();
+      showScreen('auth');
+    }
   </script>
 </body>
 </html>
