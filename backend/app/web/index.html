@@ -1254,6 +1254,9 @@
 
     function categorizeIssue(text) {
       const t = String(text || '').toLowerCase();
+      if (t.includes('water') || t.includes('leak') || t.includes('lekage') || t.includes('drain') || t.includes('నీరు') || t.includes('డ్రైనేజీ')) {
+        return 'Water & Drainage';
+      }
       if (t.includes('light') || t.includes('electric') || t.includes('వీధి') || t.includes('లైట్')) {
         return 'Street Lights';
       }
@@ -1274,12 +1277,13 @@
       const container = document.getElementById('myReportsGrid');
       const categories = [
         { key: 'Road Problems', title: 'Road Problems – రోడ్ల సమస్యలు (Roads Department)', color: '#EAB308' },
+        { key: 'Water & Drainage', title: 'Water & Drainage – నీరు / డ్రైనేజీ సమస్యలు (Water & Drainage Department)', color: '#06B6D4' },
         { key: 'Street Lights', title: 'Street Lights – వీధి దీపాల సమస్యలు (Electricity Department)', color: '#8B5CF6' },
         { key: 'Garbage', title: 'Garbage – చెత్త సమస్యలు (Sanitation Department)', color: '#E11D48' },
-        { key: 'Pollution', title: 'Pollution – కాలుష్య సమస్యలు (Pollution Control Department)', color: '#06B6D4' }
+        { key: 'Pollution', title: 'Pollution – కాలుష్య సమస్యలు (Pollution Control Department)', color: '#64748B' }
       ];
 
-      const groupsByCat = { 'Road Problems': {}, 'Street Lights': {}, 'Garbage': {}, 'Pollution': {} };
+      const groupsByCat = { 'Road Problems': {}, 'Water & Drainage': {}, 'Street Lights': {}, 'Garbage': {}, 'Pollution': {} };
       reports.forEach(r => {
         const cat = categorizeIssue(`${r.damage_type} ${r.notes || ''}`);
         const gid = r.id;
