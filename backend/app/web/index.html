@@ -130,10 +130,10 @@
     </div>
     <nav class="nav" id="mainNav">
       <button onclick="showScreen('home')" id="nav-home" class="active">Dashboard</button>
+      <button onclick="showScreen('feedback')" id="nav-feedback">Submit Complaint</button>
       <button onclick="showScreen('live')" id="nav-live">Live Detection</button>
       <button onclick="showScreen('upload')" id="nav-upload">Image Upload</button>
       <button onclick="showScreen('map')" id="nav-map">GPS Map</button>
-      <button onclick="showScreen('feedback')" id="nav-feedback">Feedback</button>
       <button onclick="showScreen('reports')" id="nav-reports">My Reports</button>
       <button onclick="showScreen('admin')" id="nav-admin">Admin</button>
       <button onclick="showScreen('auth')" id="nav-auth">Login / Sign Up</button>
@@ -163,10 +163,13 @@
       <div id="modelNotice"></div>
 
       <div class="grid-4">
-        <div class="card"><div class="stat-label">Total Damages</div><div class="stat-num" id="stat-total">0</div></div>
-        <div class="card"><div class="stat-label">Pending Reports</div><div class="stat-num" id="stat-pending" style="color: var(--medium)">0</div></div>
-        <div class="card"><div class="stat-label">In Progress</div><div class="stat-num" id="stat-progress" style="color: var(--accent-blue)">0</div></div>
-        <div class="card"><div class="stat-label">Repaired Roads</div><div class="stat-num" id="stat-repaired" style="color: var(--repaired)">0</div></div>
+        <div class="card"><div class="stat-label">Total Complaints</div><div class="stat-num" id="stat-total">0</div></div>
+        <div class="card"><div class="stat-label">High Priority</div><div class="stat-num" id="stat-high" style="color: var(--high)">0</div></div>
+        <div class="card"><div class="stat-label">Medium Priority</div><div class="stat-num" id="stat-medium" style="color: var(--medium)">0</div></div>
+        <div class="card"><div class="stat-label">Low Priority</div><div class="stat-num" id="stat-low" style="color: var(--low)">0</div></div>
+        <div class="card"><div class="stat-label">Duplicate Complaints</div><div class="stat-num" id="stat-duplicates" style="color: #8B5CF6">0</div></div>
+        <div class="card"><div class="stat-label">Pending Complaints</div><div class="stat-num" id="stat-pending" style="color: var(--medium)">0</div></div>
+        <div class="card"><div class="stat-label">Resolved Complaints</div><div class="stat-num" id="stat-repaired" style="color: var(--repaired)">0</div></div>
       </div>
 
       <div class="grid-2">
@@ -580,9 +583,10 @@
     async function loadOverview() {
       updateIdentityUi();
       try {
-        const [health, stats] = await Promise.all([
+        const [health, stats, sla] = await Promise.all([
           fetch(apiUrl('/health')).then(r => r.json()),
-          fetch(apiUrl('/api/v1/reports/stats')).then(r => r.json())
+          fetch(apiUrl('/api/v1/reports/stats')).then(r => r.json()),
+          fetch(apiUrl('/api/v1/feedback/sla-summary')).then(r => r.json()).catch(() => ({ total_grievances: 0, duplicates_detected: 0 }))
         ]);
         const pill = document.getElementById('modelStatusPill');
         const notice = document.getElementById('modelNotice');
@@ -597,8 +601,11 @@
         }
         document.getElementById('storageModeText').textContent = `Storage: ${health.storage.storage_mode}`;
         document.getElementById('stat-total').textContent = stats.total_reports;
+        document.getElementById('stat-high').textContent = stats.high_severity_reports || 0;
+        document.getElementById('stat-medium').textContent = stats.medium_severity_reports || 0;
+        document.getElementById('stat-low').textContent = stats.low_severity_reports || 0;
+        document.getElementById('stat-duplicates').textContent = sla.duplicates_detected || 0;
         document.getElementById('stat-pending').textContent = stats.pending_reports;
-        document.getElementById('stat-progress').textContent = stats.in_progress_reports;
         document.getElementById('stat-repaired').textContent = stats.repaired_reports;
       } catch (err) {
         document.getElementById('modelNotice').innerHTML = '';
@@ -1244,12 +1251,94 @@
       }
     }
 
+    function categorizeIssue(text) {
+      const t = String(text || '').toLowerCase();
+      if (t.includes('light') || t.includes('electric') || t.includes('వీధి') || t.includes('లైట్')) {
+        return 'Street Lights';
+      }
+      if (t.includes('pollution') || t.includes('smoke') || t.includes('dust') || t.includes('కాలుష్యం')) {
+        return 'Pollution';
+      }
+      if (t.includes('garbage') || t.includes('waste') || t.includes('clean') || t.includes('చెత్త')) {
+        return 'Garbage';
+      }
+      return 'Road Problems';
+    }
+
     async function loadMyReports() {
-      const activeUser = getActiveUser();
-      const reports = await fetch(apiUrl(`/api/v1/reports?user_id=${encodeURIComponent(activeUser.uid)}`)).then(r => r.json());
-      document.getElementById('myReportsGrid').innerHTML = reports.length
-        ? reports.map(r => reportCardHtml(r, false)).join('')
-        : '<div class="card">No reports submitted for this user yet.</div>';
+      const [reports, feedbacks] = await Promise.all([
+        fetch(apiUrl('/api/v1/reports')).then(r => r.json()),
+        fetch(apiUrl('/api/v1/feedback?include_personal=false')).then(r => r.json())
+      ]);
+      const container = document.getElementById('myReportsGrid');
+      const categories = [
+        { key: 'Road Problems', title: 'Road Problems – రోడ్ల సమస్యలు (Roads Department)', color: '#EAB308' },
+        { key: 'Street Lights', title: 'Street Lights – వీధి దీపాల సమస్యలు (Electricity Department)', color: '#8B5CF6' },
+        { key: 'Garbage', title: 'Garbage – చెత్త సమస్యలు (Sanitation Department)', color: '#E11D48' },
+        { key: 'Pollution', title: 'Pollution – కాలుష్య సమస్యలు (Pollution Control Department)', color: '#06B6D4' }
+      ];
+
+      const groupsByCat = { 'Road Problems': {}, 'Street Lights': {}, 'Garbage': {}, 'Pollution': {} };
+      reports.forEach(r => {
+        const cat = categorizeIssue(`${r.damage_type} ${r.notes || ''}`);
+        const gid = r.id;
+        groupsByCat[cat][gid] = groupsByCat[cat][gid] || { primary: r, items: [] };
+        groupsByCat[cat][gid].items.push({ id: r.id, text: r.notes || r.damage_type, img: r.image_url, status: r.status, sev: r.severity });
+      });
+      feedbacks.forEach(f => {
+        const cat = categorizeIssue(`${f.department} ${f.sub_category} ${f.road_condition} ${f.comments}`);
+        const gid = f.duplicate_of_id || f.linked_report_id || f.id;
+        if (!groupsByCat[cat][gid]) {
+          groupsByCat[cat][gid] = {
+            primary: {
+              id: gid,
+              damage_type: f.sub_category || f.road_condition,
+              severity: f.severity,
+              status: 'Pending',
+              confidence: 1.0,
+              latitude: f.latitude,
+              longitude: f.longitude,
+              image_url: f.image_url,
+              created_at: f.created_at
+            },
+            items: []
+          };
+        }
+        groupsByCat[cat][gid].items.push({ id: f.id, text: f.comments, img: f.image_url, ack_te: f.ack_te });
+      });
+
+      const sectionsHtml = categories.map(cat => {
+        const groups = Object.values(groupsByCat[cat.key]);
+        if (!groups.length) return '';
+        const cards = groups.map(g => {
+          const r = g.primary;
+          const imgSrc = displayMediaUrl(r.image_url);
+          const count = g.items.length;
+          return `
+            <div class="card" style="border-left: 5px solid ${cat.color};">
+              ${imgSrc ? `<img class="report-img" src="${imgSrc}" alt="Complaint Photo" />` : ''}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;">
+                <b>${r.damage_type} (${r.id})</b>
+                <span class="badge st-${r.status}">${r.status === 'Repaired' ? 'Resolved' : r.status}</span>
+              </div>
+              <div style="margin:8px 0; display:flex; gap:6px; flex-wrap:wrap;">
+                <span class="badge sev-${r.severity}">${r.severity} Priority</span>
+                <span class="badge" style="background:${cat.color}22; color:#0A192F; border:1px solid ${cat.color};">${count} Citizen(s) Reported</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--slate);">GPS: ${Number(r.latitude).toFixed(5)}, ${Number(r.longitude).toFixed(5)}</div>
+              ${g.items[0]?.ack_te ? `<div style="font-size:12px; color:var(--dark-blue); margin-top:4px;">${g.items[0].ack_te}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+        return `
+          <div style="grid-column: 1 / -1; margin-top: 10px;">
+            <h3 style="margin:0 0 10px 0; color:var(--dark-blue); border-bottom:2px solid ${cat.color}; padding-bottom:6px;">${cat.title} (${groups.length})</h3>
+            <div class="grid-2">${cards}</div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = sectionsHtml || '<div class="card">No complaints submitted yet.</div>';
     }
 
     async function loadAdminUsers() {

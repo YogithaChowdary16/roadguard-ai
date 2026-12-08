@@ -11,15 +11,28 @@ from ai.deduplication import haversine_distance_meters
 # Department -> (sub_category, keyword_phrases, base_urgency)
 _ROUTING_RULES: list[tuple[str, str, tuple[str, ...], float]] = [
     (
-        "Sanitation & Pollution",
-        "Garbage / Pollution",
+        "Pollution Control Department",
+        "Pollution – కాలుష్య సమస్యలు",
         (
-            "garbage",
-            "garabage",
             "pollution",
             "smoke",
             "dust",
             "air",
+            "fumes",
+            "smog",
+            "chemical",
+            "కాలుష్యం",
+            "పొగ",
+            "దుమ్ము",
+        ),
+        0.74,
+    ),
+    (
+        "Sanitation Department",
+        "Garbage – చెత్త సమస్యలు",
+        (
+            "garbage",
+            "garabage",
             "trash",
             "waste",
             "rubbish",
@@ -28,44 +41,21 @@ _ROUTING_RULES: list[tuple[str, str, tuple[str, ...], float]] = [
             "dustbin",
             "chettha",
             "chetha",
-            "kupp",
             "kuppa",
             "muriki",
             "smell",
             "stink",
-            "kamp",
             "kampu",
             "clean",
             "sweeping",
+            "చెత్త",
+            "మురికి",
         ),
         0.72,
     ),
     (
-        "Drainage & Water Supply",
-        "Drainage / Waterlogging",
-        (
-            "drainage",
-            "drain",
-            "sewage",
-            "manhole",
-            "waterlog",
-            "waterlogging",
-            "flood",
-            "overflow",
-            "gutter",
-            "morii",
-            "mori",
-            "neellu",
-            "neeru",
-            "pipe leak",
-            "water leak",
-            "muddy",
-        ),
-        0.80,
-    ),
-    (
-        "Street Lighting & Electrical",
-        "Street Light / Electrical Hazard",
+        "Electricity Department",
+        "Street Lights – వీధి దీపాల సమస్యలు",
         (
             "street light",
             "streetlight",
@@ -81,30 +71,15 @@ _ROUTING_RULES: list[tuple[str, str, tuple[str, ...], float]] = [
             "cheekati",
             "velugu",
             "bulb",
+            "వీధి దీప",
+            "లైట్",
+            "కరెంట్",
         ),
         0.76,
     ),
     (
-        "Traffic & Public Safety",
-        "Traffic / Road Hazard",
-        (
-            "traffic",
-            "signal",
-            "signage",
-            "sign board",
-            "accident",
-            "unsafe",
-            "encroachment",
-            "block",
-            "blocked",
-            "divider",
-            "speed breaker",
-        ),
-        0.78,
-    ),
-    (
-        "Roads & Buildings (R&B)",
-        "Potholes & Damaged Road",
+        "Roads Department",
+        "Road Problems – రోడ్ల సమస్యలు",
         (
             "pothole",
             "potholes",
@@ -122,12 +97,16 @@ _ROUTING_RULES: list[tuple[str, str, tuple[str, ...], float]] = [
             "bagaledu",
             "guntalu",
             "gunta",
-            "gaddalu",
             "pagilindi",
             "kharab",
             "rough",
+            "drainage",
+            "waterlog",
+            "రోడ్డు",
+            "గుంత",
+            "డ్రైనేజీ",
         ),
-        0.68,
+        0.70,
     ),
 ]
 
@@ -219,8 +198,8 @@ def classify_grievance(
         f"Priority: {priority} | SLA: {sla_hours}h."
     )
     ack_te = (
-        f"Mee phiryadu {best_dept} ({best_sub}) ki pampabadindi. "
-        f"Priority: {priority} | SLA: {sla_hours} gantallo parishkaram."
+        f"మీ ఫిర్యాదు {best_dept} ({best_sub}) కు పంపబడింది. "
+        f"ప్రాధాన్యత: {priority} | పరిష్కార గడువు: {sla_hours} గంటలు."
     )
 
     return GrievanceClassification(
