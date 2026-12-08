@@ -294,15 +294,31 @@
     <section id="screen-upload" class="screen">
       <div class="grid-2">
         <div class="card">
-          <h2 style="margin-top:0;">Image-Based Detection</h2>
-          <label for="uploadFile">Select Road Image</label>
+          <h2 style="margin-top:0;">Image-Based Problem Upload</h2>
+          <label for="uploadIssueType">Problem Type</label>
+          <select id="uploadIssueType" name="uploadIssueType" onchange="toggleUploadIssueFields()">
+            <option value="road_ai">Road Damage (AI YOLO11 Detection)</option>
+            <option value="Water Pipe Leakage">Water Problem / Pipe Leakage</option>
+            <option value="Drainage / Waterlogging">Drainage / Sewage</option>
+            <option value="Garbage / Pollution">Cleaning / Garbage / Pollution</option>
+            <option value="Street Light Not Working">Streetlights / Electrical</option>
+          </select>
+          <div id="uploadExtraFields" style="display:none;">
+            <label for="uploadPlace">Place / Street / Landmark</label>
+            <input id="uploadPlace" name="uploadPlace" placeholder="e.g. Kukatpally Main Road" />
+            <label for="uploadNotes">Problem Details</label>
+            <input id="uploadNotes" name="uploadNotes" placeholder="e.g. Water leakage / drainage overflow / garbage" />
+          </div>
+          <label for="uploadFile">Select Problem Image</label>
           <input type="file" id="uploadFile" name="uploadFile" accept="image/*" />
-          <label for="confSlider">Confidence Threshold: <span id="confLabel">35%</span></label>
-          <input type="range" id="confSlider" name="confSlider" min="0.15" max="0.85" step="0.05" value="0.35" oninput="document.getElementById('confLabel').textContent = Math.round(this.value*100)+'%'" />
+          <div id="uploadConfWrap">
+            <label for="confSlider">Confidence Threshold: <span id="confLabel">35%</span></label>
+            <input type="range" id="confSlider" name="confSlider" min="0.15" max="0.85" step="0.05" value="0.35" oninput="document.getElementById('confLabel').textContent = Math.round(this.value*100)+'%'" />
+          </div>
           <label for="uploadAutoReport" style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px;">
-            <input type="checkbox" id="uploadAutoReport" name="uploadAutoReport" checked style="width:auto; margin:0;" /> Capture GPS &amp; Auto-Generate Report
+            <input type="checkbox" id="uploadAutoReport" name="uploadAutoReport" checked style="width:auto; margin:0;" /> Capture GPS &amp; Pin on Map
           </label>
-          <button class="btn btn-dark" style="width:100%; margin-top:10px;" onclick="analyzeUploadedImage()">Detect Road Damage</button>
+          <button class="btn btn-dark" style="width:100%; margin-top:10px;" onclick="analyzeUploadedImage()">Detect &amp; Submit Problem</button>
           <div id="uploadAlert"></div>
         </div>
         <div class="card">
@@ -1028,15 +1044,67 @@
       `;
     }
 
+    function toggleUploadIssueFields() {
+      const val = document.getElementById('uploadIssueType').value;
+      const isRoadAi = val === 'road_ai';
+      document.getElementById('uploadExtraFields').style.display = isRoadAi ? 'none' : 'block';
+      document.getElementById('uploadConfWrap').style.display = isRoadAi ? 'block' : 'none';
+    }
+
     async function analyzeUploadedImage() {
+      const issueType = document.getElementById('uploadIssueType').value;
       const file = document.getElementById('uploadFile').files[0];
       const alertBox = document.getElementById('uploadAlert');
       const resultBox = document.getElementById('uploadResults');
       if (!file) {
-        alertBox.innerHTML = `<div class="alert alert-err">Please select a road image first.</div>`;
+        alertBox.innerHTML = `<div class="alert alert-err">Please select an image first.</div>`;
         return;
       }
       alertBox.innerHTML = '';
+      if (issueType !== 'road_ai') {
+        const place = (document.getElementById('uploadPlace').value || '').trim() || 'Reported Location';
+        const notes = (document.getElementById('uploadNotes').value || '').trim() || `${issueType} reported via image upload.`;
+        resultBox.innerHTML = 'Submitting civic problem & routing...';
+        try {
+          await captureBrowserGps();
+          const activeUser = getActiveUser();
+          const form = new FormData();
+          form.append('place_name', place);
+          form.append('road_condition', issueType);
+          form.append('severity', 'High');
+          form.append('comments', notes);
+          form.append('latitude', state.gps.lat);
+          form.append('longitude', state.gps.lon);
+          form.append('user_id', activeUser.uid);
+          form.append('user_name', activeUser.name);
+          form.append('user_phone', activeUser.phone || '');
+          form.append('user_email', activeUser.email || '');
+          form.append('also_add_to_map', document.getElementById('uploadAutoReport').checked);
+          form.append('file', file);
+
+          const res = await fetch(apiUrl('/api/v1/feedback'), { method: 'POST', body: form });
+          const data = await res.json();
+          if (!res.ok) {
+            alertBox.innerHTML = `<div class="alert alert-err">${data.detail || 'Submission failed.'}</div>`;
+            resultBox.innerHTML = '';
+            return;
+          }
+          const f = data.feedback;
+          const previewUrl = URL.createObjectURL(file);
+          resultBox.innerHTML = `
+            <img src="${previewUrl}" style="width:100%; border-radius:12px; margin-bottom:12px;" />
+            <div class="alert alert-info">
+              <b>${f.id}</b> — Routed to <b>${f.department}</b> (${f.sub_category})<br/>
+              Priority: <b>${f.priority}</b> | SLA: <b>${f.sla_hours}h</b>${f.is_duplicate ? ` | Duplicate of <b>${f.duplicate_of_id}</b>` : ''}<br/>
+              <b>EN:</b> ${f.ack_en}<br/><b>TE:</b> ${f.ack_te}
+            </div>
+          `;
+        } catch (err) {
+          alertBox.innerHTML = `<div class="alert alert-err">Submission failed: ${err.message || err}</div>`;
+          resultBox.innerHTML = '';
+        }
+        return;
+      }
       resultBox.innerHTML = 'Running YOLO11 inference...';
       try {
         await captureBrowserGps();
