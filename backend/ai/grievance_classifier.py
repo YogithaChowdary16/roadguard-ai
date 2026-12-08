@@ -150,15 +150,17 @@ def classify_grievance(
     now: Optional[datetime] = None,
 ) -> GrievanceClassification:
     """Classify short/code-mixed Telugu-English citizen complaints into department, urgency & SLA."""
+    text_lower = text.strip().lower()
     combined = f"{hint_condition} {text}".strip().lower()
 
-    best_dept = "Roads & Buildings (R&B)"
-    best_sub = "Road Not Good / General"
+    best_dept = "Roads Department"
+    best_sub = "Road Problems – రోడ్ల సమస్యలు"
     best_base = 0.62
     best_hits: list[str] = []
 
     for dept, sub_cat, keywords, base_urgency in _ROUTING_RULES:
-        hits = [kw for kw in keywords if kw in combined]
+        text_hits = [kw for kw in keywords if kw in text_lower]
+        hits = text_hits if text_hits else [kw for kw in keywords if kw in combined]
         if len(hits) > len(best_hits):
             best_dept = dept
             best_sub = sub_cat
