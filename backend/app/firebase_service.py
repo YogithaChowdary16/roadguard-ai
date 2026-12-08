@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ai.deduplication import find_duplicate_report
+from ai.grievance_classifier import classify_grievance, find_duplicate_feedback
 from app.config import Settings
 
 
@@ -514,37 +515,67 @@ class ReportRepository:
             self._write_local_users(users)
             return self._public_user(users[uid])
 
+    def delete_user(self, uid: str) -> bool:
+        with self._lock:
+            if self._firestore_client is not None:
+                ref = self._firestore_client.collection("users").document(uid)
+                snap = ref.get()
+                if not snap.exists:
+                    return False
+                ref.delete()
+                return True
+
+            users = self._read_local_users()
+            if uid not in users:
+                return False
+            del users[uid]
+            self._write_local_users(users)
+            return True
+
     def create_feedback(
         self,
         payload: dict[str, Any],
         also_create_report: bool = True,
         base_url: str = "",
     ) -> dict[str, Any]:
-        """Store customer road-condition feedback with optional photo and map report."""
+        """Store customer road/civic grievance with smart department routing, SLA & duplicate check."""
         now_iso = datetime.now(timezone.utc).isoformat()
         feedback_id = f"FBK-{uuid.uuid4().hex[:10].upper()}"
         image_url = str(payload.get("image_url") or "")
 
+        classification = classify_grievance(
+            text=f"{payload['place_name']} {payload['comments']}",
+            hint_condition=payload["road_condition"],
+            severity_hint=payload["severity"],
+        )
+
+        existing_feedback = self.list_feedback()
+        duplicate = find_duplicate_feedback(
+            existing_items=existing_feedback,
+            latitude=float(payload["latitude"]),
+            longitude=float(payload["longitude"]),
+            department=classification.department,
+            place_name=payload["place_name"],
+        )
+
         linked_report: Optional[dict[str, Any]] = None
-        if also_create_report:
+        if also_create_report and duplicate is None:
             report_outcome = self.create_report_with_dedup(
                 {
                     "user_id": payload["user_id"],
                     "user_name": payload.get("user_name") or "Citizen Reporter",
                     "user_email": payload.get("user_email") or "",
-                    "damage_type": payload["road_condition"],
+                    "damage_type": f"{classification.sub_category}",
                     "confidence": 1.0,
                     "severity": payload["severity"],
-                    "severity_score": 0.85
-                    if payload["severity"] == "High"
-                    else (0.55 if payload["severity"] == "Medium" else 0.3),
+                    "severity_score": classification.urgency_score,
                     "latitude": float(payload["latitude"]),
                     "longitude": float(payload["longitude"]),
                     "address": payload["place_name"],
                     "image_url": image_url,
                     "detection_source": "customer_feedback",
                     "detections": [],
-                    "notes": payload["comments"],
+                    "notes": f"[{classification.department}] {payload['comments']}",
                 },
                 base_url=base_url,
             )
@@ -564,6 +595,17 @@ class ReportRepository:
             "longitude": float(payload["longitude"]),
             "image_url": image_url,
             "linked_report_id": linked_report["id"] if linked_report else None,
+            "department": classification.department,
+            "sub_category": classification.sub_category,
+            "urgency_score": classification.urgency_score,
+            "priority": classification.priority,
+            "sla_hours": classification.sla_hours,
+            "sla_deadline": classification.sla_deadline,
+            "matched_phrases": classification.matched_phrases,
+            "ack_en": classification.ack_en,
+            "ack_te": classification.ack_te,
+            "is_duplicate": duplicate is not None,
+            "duplicate_of_id": duplicate["id"] if duplicate else None,
             "created_at": now_iso,
         }
 
@@ -595,6 +637,36 @@ class ReportRepository:
                 docs = list(self._read_local_feedback())
         docs.sort(key=lambda item: str(item.get("created_at", "")), reverse=True)
         return docs
+
+    def get_feedback_sla_summary(self) -> dict[str, Any]:
+        items = self.list_feedback()
+        by_dept: dict[str, int] = {}
+        by_priority: dict[str, int] = {}
+        by_place: dict[str, int] = {}
+        duplicates = 0
+
+        for item in items:
+            dept = str(item.get("department") or "Roads & Buildings (R&B)")
+            prio = str(item.get("priority") or "Medium")
+            place = str(item.get("place_name") or "").strip()
+            by_dept[dept] = by_dept.get(dept, 0) + 1
+            by_priority[prio] = by_priority.get(prio, 0) + 1
+            if place:
+                by_place[place] = by_place.get(place, 0) + 1
+            if item.get("is_duplicate"):
+                duplicates += 1
+
+        top_hotspots = [
+            {"place": p, "count": c}
+            for p, c in sorted(by_place.items(), key=lambda x: x[1], reverse=True)[:5]
+        ]
+        return {
+            "total_grievances": len(items),
+            "duplicates_detected": duplicates,
+            "by_department": by_dept,
+            "by_priority": by_priority,
+            "top_hotspots": top_hotspots,
+        }
 
     def _cleanup_unreferenced_upload(
         self,

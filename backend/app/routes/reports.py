@@ -149,10 +149,28 @@ async def submit_customer_feedback(
 
 
 @feedback_router.get("", response_model=list[CustomerFeedbackOut])
-def list_customer_feedback(request: Request) -> list[CustomerFeedbackOut]:
-    """List submitted customer road feedback entries."""
+def list_customer_feedback(
+    request: Request,
+    include_personal: bool = Query(default=False),
+) -> list[CustomerFeedbackOut]:
+    """List submitted citizen grievances (masking personal contact info on public views)."""
     repo = get_repository(request)
-    return [CustomerFeedbackOut(**item) for item in repo.list_feedback()]
+    items = repo.list_feedback()
+    result: list[CustomerFeedbackOut] = []
+    for item in items:
+        clean = dict(item)
+        if not include_personal:
+            clean["user_phone"] = ""
+            clean["user_email"] = ""
+        result.append(CustomerFeedbackOut(**clean))
+    return result
+
+
+@feedback_router.get("/sla-summary")
+def get_feedback_sla_summary(request: Request) -> dict:
+    """Return department routing counts, priority breakdown, and recurring hotspots."""
+    repo = get_repository(request)
+    return repo.get_feedback_sla_summary()
 
 
 @feedback_router.delete("/{feedback_id}")

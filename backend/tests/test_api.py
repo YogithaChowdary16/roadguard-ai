@@ -166,6 +166,11 @@ class ApiIntegrationTests(unittest.TestCase):
                 404,
             )
 
+            del_usr = client.delete("/api/v1/users/user-123")
+            self.assertEqual(del_usr.status_code, 200)
+            self.assertTrue(del_usr.json()["deleted"])
+            self.assertEqual(client.delete("/api/v1/users/user-123").status_code, 404)
+
             jpg = _sample_jpg_bytes()
             det_res = client.post(
                 "/api/v1/detect/image",

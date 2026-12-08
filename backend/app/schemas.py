@@ -155,6 +155,17 @@ class CustomerFeedbackOut(BaseModel):
     longitude: float
     image_url: str = ""
     linked_report_id: Optional[str] = None
+    department: str = "Roads & Buildings (R&B)"
+    sub_category: str = "Road Not Good / General"
+    urgency_score: float = 0.6
+    priority: str = "Medium"
+    sla_hours: int = 72
+    sla_deadline: str = ""
+    matched_phrases: list[str] = Field(default_factory=list)
+    ack_en: str = ""
+    ack_te: str = ""
+    is_duplicate: bool = False
+    duplicate_of_id: Optional[str] = None
     created_at: str
 
 

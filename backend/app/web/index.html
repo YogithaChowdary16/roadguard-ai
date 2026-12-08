@@ -216,6 +216,14 @@
             <p style="color: var(--slate); font-size: 13.5px;">Login with your name, email, or phone number and password. New user? Click <b>Sign Up</b> above first.</p>
             <label for="loginIdentifier">Name, Email, or Phone</label>
             <input id="loginIdentifier" name="identifier" autocomplete="username" placeholder="e.g. Hari or hari@example.com" />
+            <label for="loginComplaintType">Complaint Category (What are you reporting?)</label>
+            <select id="loginComplaintType" name="complaintType">
+              <option value="Road Not Good / Rough Surface">Road (Potholes / Damaged Road)</option>
+              <option value="Drainage / Waterlogging">Drainage / Sewage</option>
+              <option value="Garbage / Pollution">Pollution / Garbage</option>
+              <option value="Street Light Not Working">Streetlights</option>
+              <option value="Water Pipe Leakage">Water Supply / Leakage</option>
+            </select>
             <label for="loginPassword">Password</label>
             <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" />
             <button type="submit" class="btn btn-dark" style="width:100%;">Login</button>
@@ -320,9 +328,11 @@
           </div>
         </div>
         <div class="map-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:#EF4444;"></span> High Severity</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span> Medium Severity</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#0284C7;"></span> Low Severity</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#EAB308;"></span> Road</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#EA580C;"></span> Drainage</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#E11D48;"></span> Pollution / Garbage</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#8B5CF6;"></span> Streetlights</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#06B6D4;"></span> Water</span>
           <span class="legend-item"><span class="legend-dot" style="background:#10B981;"></span> Repaired</span>
           <span id="mapPinCount" style="margin-left:auto; color:var(--dark-blue);">0 pin(s)</span>
         </div>
@@ -341,6 +351,11 @@
 
     <!-- ADMIN DASHBOARD -->
     <section id="screen-admin" class="screen">
+      <div class="card" style="margin-bottom: 18px;">
+        <h2 style="margin:0 0 10px 0;">Grievance Routing &amp; SLA Summary</h2>
+        <div id="adminSlaSummary" style="font-size:13.5px; color:var(--slate);">Loading SLA summary...</div>
+      </div>
+
       <div class="card" style="margin-bottom: 18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
           <h2 style="margin:0;">Registered Users &amp; Admin Access</h2>
@@ -376,13 +391,16 @@
           </div>
           <label for="fbPlace">Place / Street / Landmark</label>
           <input id="fbPlace" name="fbPlace" placeholder="e.g. Kukatpally Main Road near Metro Pillar 14" />
-          <label for="fbCondition">Road Condition</label>
+          <label for="fbCondition">Issue / Complaint Category</label>
           <select id="fbCondition" name="fbCondition">
             <option value="Road Not Good / Rough Surface">Road Not Good / Rough Surface</option>
             <option value="Deep Potholes">Deep Potholes</option>
             <option value="Cracked / Broken Road">Cracked / Broken Road</option>
-            <option value="Waterlogged / Muddy Road">Waterlogged / Muddy Road</option>
-            <option value="Unsafe / Poor Road Edge">Unsafe / Poor Road Edge</option>
+            <option value="Drainage / Waterlogging">Drainage / Waterlogging</option>
+            <option value="Garbage / Pollution">Garbage / Pollution</option>
+            <option value="Street Light Not Working">Street Light Not Working</option>
+            <option value="Water Pipe Leakage">Water Supply / Leakage</option>
+            <option value="Traffic / Road Hazard">Traffic / Road Hazard</option>
           </select>
           <label for="fbSeverity">Severity</label>
           <select id="fbSeverity" name="fbSeverity">
@@ -488,7 +506,7 @@
       if (name === 'map') { initMap(); loadMapReports(); }
       if (name === 'feedback') { prefillFeedbackCustomer(); loadFeedback(); }
       if (name === 'reports') loadMyReports();
-      if (name === 'admin') { loadAdminUsers(); loadAdminReports(); }
+      if (name === 'admin') { loadAdminUsers(); loadAdminReports(); loadAdminSlaSummary(); }
     }
 
     function getActiveUser() {
@@ -1092,12 +1110,14 @@
       state.markerLayer = L.layerGroup().addTo(state.map);
     }
 
-    function getMarkerColor(severity, status) {
+    function getMarkerColor(severity, status, damageType) {
       if (String(status || '').toLowerCase() === 'repaired') return '#10B981';
-      const sev = String(severity || '').toLowerCase();
-      if (sev === 'high') return '#EF4444';
-      if (sev === 'medium') return '#F59E0B';
-      return '#0284C7';
+      const dt = String(damageType || '').toLowerCase();
+      if (dt.includes('light') || dt.includes('electric')) return '#8B5CF6';
+      if (dt.includes('water') && !dt.includes('waterlog')) return '#06B6D4';
+      if (dt.includes('drain') || dt.includes('sewage') || dt.includes('waterlog')) return '#EA580C';
+      if (dt.includes('garbage') || dt.includes('pollution') || dt.includes('waste')) return '#E11D48';
+      return '#EAB308';
     }
 
     function createColorPinIcon(color) {
@@ -1124,8 +1144,10 @@
 
       const bounds = [];
       reports.forEach(r => {
-        const color = getMarkerColor(r.severity, r.status);
+        const color = getMarkerColor(r.severity, r.status, r.damage_type);
         const imgSrc = displayMediaUrl(r.image_url);
+        const slaHours = r.severity === 'High' ? 24 : (r.severity === 'Medium' ? 72 : 168);
+        const deadline = new Date(new Date(r.created_at).getTime() + slaHours * 3600000).toLocaleString();
         const popupHtml = `
           <div style="min-width:210px; font-family:inherit;">
             ${imgSrc ? `<img src="${imgSrc}" alt="Road Damage" style="width:100%; height:110px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />` : ''}
@@ -1135,6 +1157,7 @@
               <span class="badge st-${r.status}">${r.status}</span>
             </div>
             <div style="font-size:12px; color:#475569;">Confidence: <b>${(r.confidence * 100).toFixed(1)}%</b></div>
+            <div style="font-size:12px; color:#0A192F; margin-top:2px;">SLA Deadline: <b>${deadline}</b></div>
             ${r.address ? `<div style="font-size:12px; color:#475569; margin-top:2px;">${r.address}</div>` : ''}
             <div style="font-size:12px; color:#0A192F; margin-top:4px;">GPS: ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</div>
           </div>
@@ -1183,10 +1206,11 @@
               <div style="font-size:13px; color:var(--slate); margin-top:6px;">Email: <b>${u.email}</b></div>
               ${u.phone ? `<div style="font-size:13px; color:var(--slate);">Phone: <b>${u.phone}</b></div>` : ''}
               ${u.department ? `<div style="font-size:13px; color:var(--slate);">Dept: <b>${u.department}</b></div>` : ''}
-              <div style="margin-top:10px;">
+              <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn ${isAdm ? 'btn-outline' : 'btn-dark'}" style="padding:7px 12px; font-size:12.5px;" onclick="toggleUserRole('${u.uid}', '${nextRole}')">
                   ${isAdm ? 'Remove Admin (Make User)' : 'Make Admin'}
                 </button>
+                ${!isSelf ? `<button type="button" class="btn btn-danger" style="padding:7px 12px; font-size:12.5px;" onclick="deleteAdminUser('${u.uid}', '${String(u.name || '').replace(/'/g, "\\'")}')">Delete</button>` : ''}
               </div>
             </div>
           `;
@@ -1216,6 +1240,40 @@
       loadAdminUsers();
     }
 
+    async function deleteAdminUser(uid, name) {
+      if (!confirm(`Delete user "${name || uid}"?`)) return;
+      const res = await fetch(apiUrl(`/api/v1/users/${encodeURIComponent(uid)}`), {
+        method: 'DELETE'
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || 'Could not delete user.');
+        return;
+      }
+      loadAdminUsers();
+    }
+
+    async function loadAdminSlaSummary() {
+      const box = document.getElementById('adminSlaSummary');
+      if (!box) return;
+      try {
+        const s = await fetch(apiUrl('/api/v1/feedback/sla-summary')).then(r => r.json());
+        const depts = Object.entries(s.by_department || {})
+          .map(([k, v]) => `<span class="badge st-In Progress" style="margin:3px;">${k}: ${v}</span>`)
+          .join('') || 'None yet';
+        const spots = (s.top_hotspots || [])
+          .map(h => `${h.place} (${h.count})`)
+          .join(' • ') || 'None yet';
+        box.innerHTML = `
+          <div><b>Total Grievances:</b> ${s.total_grievances} &nbsp;|&nbsp; <b>Duplicates Flagged:</b> ${s.duplicates_detected}</div>
+          <div style="margin-top:8px;"><b>By Department:</b><br/>${depts}</div>
+          <div style="margin-top:8px;"><b>Recurring Hotspots:</b> ${spots}</div>
+        `;
+      } catch (err) {
+        box.textContent = `Could not load SLA summary: ${err}`;
+      }
+    }
+
     async function loadAdminReports() {
       const reports = await fetch(apiUrl('/api/v1/reports')).then(r => r.json());
       document.getElementById('adminReportsGrid').innerHTML = reports.length
@@ -1225,6 +1283,9 @@
 
     function reportCardHtml(r, isAdmin) {
       const imgSrc = displayMediaUrl(r.image_url);
+      const slaHours = r.severity === 'High' ? 24 : (r.severity === 'Medium' ? 72 : 168);
+      const deadlineMs = new Date(r.created_at).getTime() + slaHours * 3600000;
+      const overdue = r.status !== 'Repaired' && Date.now() > deadlineMs;
       return `
         <div class="card">
           ${imgSrc ? `<img class="report-img" src="${imgSrc}" alt="Damage" />` : ''}
@@ -1238,6 +1299,9 @@
           </div>
           <div style="font-size:13px; color:var(--dark-blue);">GPS: ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</div>
           <div style="font-size:12px; color:var(--slate); margin-top:4px;">${new Date(r.created_at).toLocaleString()}</div>
+          <div style="font-size:12px; margin-top:4px; color:${overdue ? 'var(--high)' : 'var(--dark-blue)'};">
+            SLA Deadline (${slaHours}h): <b>${new Date(deadlineMs).toLocaleString()}</b>${overdue ? ' (Overdue)' : ''}
+          </div>
           <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
             ${isAdmin ? `
               <select id="status-${r.id}" name="status" aria-label="Repair status for ${r.id}" style="margin:0; flex:1;" onchange="updateReportStatus('${r.id}', this.value)">
@@ -1341,6 +1405,11 @@
     }
 
     function prefillFeedbackCustomer() {
+      const pref = localStorage.getItem('roadguard_preferred_issue');
+      const condEl = document.getElementById('fbCondition');
+      if (pref && condEl && Array.from(condEl.options).some(o => o.value === pref)) {
+        condEl.value = pref;
+      }
       if (!state.user) return;
       const n = document.getElementById('fbUserName');
       const p = document.getElementById('fbPhone');
@@ -1402,7 +1471,15 @@
         return;
       }
 
-      alertBox.innerHTML = `<div class="alert alert-info">Thank you! Feedback <b>${data.feedback.id}</b> saved${data.linked_report ? ` and pinned on GPS Map (${data.linked_report.id})` : ''}.</div>`;
+      const f = data.feedback;
+      const phrases = (f.matched_phrases || []).length ? `Matched: ${f.matched_phrases.join(', ')}` : '';
+      alertBox.innerHTML = `
+        <div class="alert alert-info">
+          <b>${f.id}</b> — Routed to <b>${f.department}</b> (${f.sub_category})<br/>
+          Priority: <b>${f.priority}</b> (Urgency ${(f.urgency_score * 100).toFixed(0)}%) | SLA: <b>${f.sla_hours}h</b>${f.is_duplicate ? ` | Duplicate of <b>${f.duplicate_of_id}</b>` : ''}<br/>
+          ${phrases ? `<span style="font-size:12px;">${phrases}</span><br/>` : ''}
+          <div style="margin-top:6px; font-size:12.5px;"><b>EN:</b> ${f.ack_en}<br/><b>TE:</b> ${f.ack_te}</div>
+        </div>`;
       document.getElementById('fbPlace').value = '';
       document.getElementById('fbComments').value = '';
       clearFeedbackPhoto();
@@ -1411,7 +1488,8 @@
     }
 
     async function loadFeedback() {
-      const items = await fetch(apiUrl('/api/v1/feedback')).then(r => r.json());
+      const isAdmin = state.user && state.user.role === 'admin';
+      const items = await fetch(apiUrl(`/api/v1/feedback?include_personal=${isAdmin}`)).then(r => r.json());
       const box = document.getElementById('feedbackList');
       if (!items.length) {
         box.innerHTML = `<div style="color:var(--slate); font-size:14px;">No customer road feedback submitted yet.</div>`;
@@ -1424,13 +1502,13 @@
           ${imgSrc ? `<img src="${imgSrc}" alt="Road Feedback" style="width:100%; height:150px; object-fit:cover; border-radius:10px; margin-bottom:8px;" />` : ''}
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <b>${f.place_name}</b>
-            <span class="badge sev-${f.severity}">${f.severity} Severity</span>
+            <span class="badge sev-${f.severity}">${f.priority || f.severity} • ${f.sla_hours || 72}h SLA</span>
           </div>
-          <div style="font-size:13px; font-weight:700; color:var(--dark-blue); margin-top:4px;">${f.road_condition}</div>
+          <div style="font-size:13px; font-weight:700; color:var(--dark-blue); margin-top:4px;">${f.department || 'Roads & Buildings'} — ${f.sub_category || f.road_condition}</div>
           <p style="font-size:13px; color:var(--slate); margin:6px 0;">${f.comments}</p>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <div style="font-size:12px; color:var(--slate);">By <b>${f.user_name}</b>${f.user_phone ? ` (${f.user_phone})` : ''} • GPS: ${f.latitude.toFixed(5)}, ${f.longitude.toFixed(5)} • ${new Date(f.created_at).toLocaleString()}</div>
-            <button type="button" class="btn btn-danger" style="padding:6px 12px; font-size:12px;" onclick="deleteFeedback('${f.id}')">Delete</button>
+            <div style="font-size:12px; color:var(--slate);">By <b>${f.user_name}</b>${isAdmin && f.user_phone ? ` (${f.user_phone})` : ''} • GPS: ${f.latitude.toFixed(5)}, ${f.longitude.toFixed(5)} • ${new Date(f.created_at).toLocaleString()}</div>
+            ${isAdmin ? `<button type="button" class="btn btn-danger" style="padding:6px 12px; font-size:12px;" onclick="deleteFeedback('${f.id}')">Delete</button>` : ''}
           </div>
         </div>
       `;

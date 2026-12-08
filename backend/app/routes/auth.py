@@ -74,6 +74,14 @@ def update_user_role(
     return UserProfileOut(**updated)
 
 
+@router.delete("/{uid}")
+def delete_user(uid: str, request: Request) -> dict:
+    repo = get_repository(request)
+    if not repo.delete_user(uid):
+        raise HTTPException(status_code=404, detail=f"User '{uid}' not found.")
+    return {"deleted": True, "uid": uid}
+
+
 @router.post("/profile", response_model=UserProfileOut)
 def upsert_profile(payload: UserProfileIn, request: Request) -> UserProfileOut:
     repo = get_repository(request)
